@@ -9,11 +9,25 @@ import uuid
 
 from .light_commands import normalize, parse_command, target_from, raw_brightness
 
-AVAILABILITY = "smartroom/workshop/led_controller/availability"
-DEVICES = {"bed": ("przy łóżku", "smartroom/workshop/led_bed"),
-           "shelf": ("na półce", "smartroom/workshop/led_shelf")}
-STATE_TOPICS = [AVAILABILITY, *[prefix + suffix for _, prefix in DEVICES.values()
-                               for suffix in ("/state", "/brightness/state")]]
+from .topic_catalog import DEFAULT_FILE, TopicCatalog, decode_value, spoken_value
+
+try:
+    DEFAULT_CATALOG = TopicCatalog(DEFAULT_FILE)
+except (OSError, ValueError) as exc:
+    logging.error("Niepoprawny katalog MQTT: %s", exc)
+    DEFAULT_CATALOG = None
+
+# Zachowaj publiczne nazwy używane przez narzędzia z poprzedniego etapu.
+_default_entries = DEFAULT_CATALOG.entries if DEFAULT_CATALOG else {}
+AVAILABILITY = _default_entries.get("controller", {}).get("state")
+LED_TARGETS = {"bed": "przy łóżku", "shelf": "na półce"}
+DEVICES = {key: (label, _default_entries[key + "_power"]["state"].removesuffix("/state"))
+           for key, label in LED_TARGETS.items() if key + "_power" in _default_entries}
+STATE_TOPICS = list(DEFAULT_CATALOG.states) if DEFAULT_CATALOG else []
+
+
+def reply(text, status):
+    return {"type": "answer", "text": text, "source": "mqtt", "device_status": status}
 
 
 def read_config(path):
@@ -62,7 +76,9 @@ def mqtt_client():
 class MQTTLights:
     enabled = True
 
-    def __init__(self, config, client=None, timeout=2.0):
+    def __init__(self, config, client=None, timeout=2.0, catalog=None):
+        self.catalog = catalog if catalog is not None else TopicCatalog()
+        self.generation = 0
         self.client = client if client is not None else mqtt_client()
         self.timeout = timeout
         self.command_lock = threading.Lock()
@@ -84,12 +100,13 @@ class MQTTLights:
 
     def on_connect(self, client, userdata, flags, reason, properties=None):
         with self.condition:
+            self.generation += 1
             self.connected = reason == 0
             self.subscribed = False
             self.availability = None
             self.states.clear()
             if self.connected:
-                client.subscribe([(topic, 0) for topic in STATE_TOPICS])
+                client.subscribe([(topic, 0) for topic in self.catalog.states])
             self.condition.notify_all()
 
     def on_subscribe(self, client, userdata, mid, reasons, properties=None):
@@ -107,95 +124,126 @@ class MQTTLights:
             self.condition.notify_all()
 
     def on_message(self, client, userdata, message):
-        if message.topic not in STATE_TOPICS or len(message.payload) > 16:
+        key = self.catalog.states.get(message.topic)
+        if key is None or len(message.payload) > 128:
             return
+        entry = self.catalog.entries[key]
         try:
-            value = message.payload.decode("ascii")
-        except UnicodeError:
+            value = decode_value(entry, message.payload.decode("ascii"))
+        except (UnicodeError, ValueError):
             return
         with self.condition:
-            if message.topic == AVAILABILITY:
-                if value not in ("online", "offline"):
-                    return
+            if key == "controller":
                 self.availability = value
-                if value == "offline":
-                    self.states.clear()
-            else:
-                maximum = 255 if "/brightness/" in message.topic else 1
-                if not re.fullmatch(r"[0-9]{1,3}", value) or int(value) > maximum:
-                    return
-                self.sequence += 1
-                self.states[message.topic] = (int(value), self.sequence, bool(message.retain))
+            if key in self.catalog.online_keys and value == "offline":
+                for item in self.catalog.entries.values():
+                    if item.get("online") == key:
+                        self.states.pop(item["state"], None)
+            self.sequence += 1
+            self.states[message.topic] = (value, self.sequence, bool(message.retain))
             self.condition.notify_all()
 
+    def online(self, entry):
+        key = entry.get("online")
+        if key is None:
+            return "online"
+        state = self.states.get(self.catalog.entries[key]["state"])
+        return state[0] if state else None
+
     def execute(self, command):
-        target, action, value = command["target"], command["action"], command.get("value")
-        minimum, maximum = (-100, 100) if action == "adjust_brightness" else (0, 1 if action == "power" else 255)
-        if (target not in (*DEVICES, "all") or action not in ("power", "brightness", "adjust_brightness", "status") or
-                (action != "status" and (type(value) is not int or not minimum <= value <= maximum))):
-            raise ValueError("Polecenie spoza listy dozwolonych działań LED")
-        # Każdy obwód ma osobny temat i własne potwierdzenie; brak wspólnej transakcji w ESP32.
+        action = command["action"]
         with self.command_lock:
+            if action in ("read", "write"):
+                key = command.get("key")
+                if key not in self.catalog.entries:
+                    raise ValueError("Nieznana pozycja katalogu MQTT.")
+                return self._entry(key, action, command.get("value"))
+            target, value = command.get("target"), command.get("value")
+            limits = {"adjust_brightness": (-100, 100), "brightness": (0, 255), "power": (0, 1)}
+            if target not in (*LED_TARGETS, "all") or action not in (*limits, "status"):
+                raise ValueError("Nieznane polecenie LED.")
+            if action in limits:
+                low, high = limits[action]
+                if type(value) is not int or not low <= value <= high:
+                    raise ValueError("Wartość spoza zakresu LED.")
             if target != "all":
-                return self._execute_one(target, action, value)
-            results = {key: self._execute_one(key, action, value) for key in DEVICES}
-        statuses = {result["device_status"] for result in results.values()}
-        return {"type": "answer", "text": " ".join(result["text"] for result in results.values()),
-                "source": "mqtt", "device_status": next(iter(statuses)) if len(statuses) == 1 else "partial",
-                "devices": results}
+                return self._legacy(target, action, value)
+            results = {key: self._legacy(key, action, value) for key in LED_TARGETS}
+        statuses = {item["device_status"] for item in results.values()}
+        summary = reply(" ".join(item["text"] for item in results.values()),
+                        next(iter(statuses)) if len(statuses) == 1 else "partial")
+        return {**summary, "devices": results}
 
-    def _execute_one(self, target, action, value):
-        label, prefix = DEVICES[target]
+    def _legacy(self, target, action, value):
+        power, level = target + "_power", target + "_brightness"
+        key = power if action in ("power", "status") else level
+        if key not in self.catalog.entries:
+            return reply("Brak tej funkcji w bieżącym katalogu MQTT.", "unavailable")
+        if action == "status":
+            result = self._entry(power, "read")
+            with self.condition:
+                brightness = self.states.get(self.catalog.entries.get(level, {}).get("state"))
+            if result["device_status"] == "reported" and brightness:
+                result["text"] = result["text"].rstrip(".") + f", jasność około {round(brightness[0]*100/255)} procent."
+            return result
+        if action == "adjust_brightness":
+            entry = self.catalog.entries[level]
+            # Odczyt i ustalenie nowej wartości są szeregowane z innymi komendami.
+            with self.condition:
+                current = self._entry(level, "read")
+                if current["device_status"] != "reported":
+                    return current
+                step = raw_brightness(abs(value)) * (1 if value >= 0 else -1)
+                value = min(255, max(0, self.states[entry["state"]][0] + step))
+                return self._entry(level, "write", value)
+        return self._entry(key, "write", value)
 
-        def reply(text, status):
-            return {"type": "answer", "text": text, "source": "mqtt", "device_status": status}
-
+    def _entry(self, key, action, value=None):
+        entry = self.catalog.entries[key]
+        topic, name = entry["state"], entry["name"]
+        if action == "write":
+            if "set" not in entry:
+                return reply(f"{name} obsługuje tylko odczyt.", "read_only")
+            value = decode_value(entry, str(value))
         with self.condition:
             self.condition.wait_for(lambda: self.connected and self.subscribed and
-                                    (self.availability is not None or bool(self.states)),
+                                    (self.online(entry) == "offline" or
+                                     (action == "write" and self.online(entry) == "online") or topic in self.states),
                                     timeout=self.timeout)
             if not self.connected or not self.subscribed:
-                return reply("Nie mam połączenia z brokerem MQTT lub dostępu do tematów stanu. Nie wysłałam polecenia.", "disconnected")
-            if self.availability == "offline":
-                return reply("Sterownik LED zgłosił offline. Nie wysłałam polecenia.", "offline")
-            if action == "status":
-                state = self.states.get(prefix + "/state")
-                brightness = self.states.get(prefix + "/brightness/state")
-                if state is None:
-                    return reply(f"Nie mam zgłoszonego stanu LED-ów {label}.", "unknown")
-                level = f", jasność około {round(brightness[0] * 100 / 255)} procent" if brightness else ""
-                return reply(f"Ostatni zgłoszony stan LED-ów {label}: {'włączone' if state[0] else 'wyłączone'}{level}.", "reported")
-            if action == "adjust_brightness":
-                brightness = self.states.get(prefix + "/brightness/state")
-                if brightness is None:
-                    return reply(f"Nie znam obecnej jasności LED-ów {label}. Podaj ją wprost, np. pięćdziesiąt procent.", "unknown")
-                step = raw_brightness(abs(value)) * (1 if value >= 0 else -1)
-                action, value = "brightness", max(0, min(255, brightness[0] + step))
-            suffix = "" if action == "power" else "/brightness"
-            state_topic = prefix + suffix + "/state"
-            previous = self.states.get(state_topic)
-            reported = ("włączone" if value else "wyłączone") if action == "power" else f"jasność około {round(value * 100 / 255)} procent"
+                return reply("Brak połączenia z brokerem MQTT lub dostępu do subskrypcji.", "disconnected")
+            online = self.online(entry)
+            if online == "offline":
+                return reply(f"{name}. Sterownik zgłasza offline.", "offline")
+            previous = self.states.get(topic)
+            if action == "read":
+                if previous is None:
+                    return reply(f"{name}. Czekam na pierwszy stan od urządzenia.", "unknown")
+                return reply(f"{name}. Ostatni zgłoszony stan to {spoken_value(entry, previous[0])}.", "reported")
+            if online is None:
+                return reply(f"{name}. Czekam na informację o dostępności sterownika.", "unknown")
+            description = spoken_value(entry, value)
             if previous and previous[0] == value:
-                return reply(f"Ostatni zgłoszony stan LED-ów {label} już odpowiada poleceniu: {reported}.", "reported")
-            baseline = self.sequence
-            try:
-                # Bez retained i bez aplikacyjnego ponawiania komend po błędzie.
-                info = self.client.publish(prefix + suffix + "/set", str(value), qos=0, retain=False)
-            except (ValueError, RuntimeError, OSError):
-                logging.exception("Nie udało się wysłać komendy LED")
-                return reply("Nie udało się wysłać polecenia MQTT.", "failed")
-            if info.rc != 0:
-                return reply("Nie udało się przekazać polecenia MQTT.", "failed")
+                return reply(f"{name}. Ostatni zgłoszony stan już odpowiada ustawieniu {description}.", "reported")
+            baseline, generation = self.sequence, self.generation
 
             def confirmed():
-                state = self.states.get(state_topic)
-                return bool(state and state[0] == value and state[1] > baseline and not state[2])
+                state = self.states.get(topic)
+                return (state is not None and state[0] == value and state[1] > baseline and not state[2]
+                        and self.generation == generation and self.connected and self.online(entry) == "online")
 
-            self.condition.wait_for(lambda: confirmed() or not self.connected or self.availability == "offline",
-                                    timeout=self.timeout)
-            if confirmed() and self.connected and self.availability != "offline":
-                return reply(f"Sterownik zgłosił dla LED-ów {label}: {reported}.", "confirmed")
-            return reply(f"Wysłałam polecenie dla LED-ów {label}, ale nie dostałam nowego potwierdzenia stanu.", "sent_unconfirmed")
+            try:
+                info = self.client.publish(entry["set"], str(value), qos=0, retain=False)
+            except (ValueError, RuntimeError, OSError):
+                logging.exception("Publikacja MQTT nie powiodła się dla %s", key)
+                return reply("Błąd wysyłania polecenia MQTT.", "failed")
+            if info.rc != 0:
+                return reply("Broker nie przyjął publikacji.", "failed")
+            self.condition.wait_for(lambda: confirmed() or not self.connected or self.generation != generation
+                                    or self.online(entry) == "offline", timeout=self.timeout)
+            if confirmed():
+                return reply(f"{name}. Sterownik zgłosił {description}.", "confirmed")
+            return reply(f"{name}. Wysłałam polecenie. Brak nowego potwierdzenia stanu.", "sent_unconfirmed")
 
     def close(self):
         self.client.disconnect()
@@ -208,5 +256,7 @@ def load_lights(config):
     try:
         return MQTTLights(config)
     except ImportError:
-        logging.warning("Brakuje python3-paho-mqtt; sterowanie LED pozostaje wyłączone")
-        return DisabledLights("Brakuje modułu MQTT na Pi 5. Zainstaluj pakiet python3-paho-mqtt i uruchom ponownie ewa-brain.")
+        return DisabledLights("Brakuje modułu MQTT na Pi 5. Zainstaluj python3-paho-mqtt i zrestartuj ewa-brain.")
+    except (OSError, ValueError) as exc:
+        logging.error("Nie można wczytać katalogu MQTT: %s", exc)
+        return DisabledLights("Błąd katalogu MQTT na Pi 5. Sprawdź go przez instalation/mqtt_topics.py.")

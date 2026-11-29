@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uruchom na Pi 3: python3 Ewa_demo.py. Enter nagrywa 8 s, q kończy rozmowę."""
+"""Uruchom na Pi 3: python3 Ewa_demo.py. „Ewa” lub Enter nagrywa 8 s, q kończy rozmowę."""
 import os
 import sys
 from pathlib import Path
@@ -13,8 +13,10 @@ def main():
     if not python.is_file() or not client.is_file():
         print("Uruchom ten plik na Pi 3, w repozytorium zawierającym Eva-hand/.venv.", file=sys.stderr)
         return 1
-    args = [str(python), str(client), "--speak", "--tts-engine", "piper-remote",
-            "--stt-mode", "persistent", "--seconds", "8", "--no-tts-fallback", *sys.argv[1:]]
+    options = sys.argv[1:]
+    speech = [] if "--no-speak" in options or "--speak" in options else ["--speak"]
+    args = [str(python), str(client), *speech, "--tts-engine", "piper-remote",
+            "--start-pi5", "--wake-word", "--stt-mode", "persistent", "--seconds", "8", "--no-tts-fallback", *options]
     try:
         os.execv(str(python), args)
     except OSError as exc:

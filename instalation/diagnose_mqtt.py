@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Eva-AI" / "EWA_Brain"))
-from modules.smartroom import MQTTLights, DEVICES, read_config
+from modules.smartroom import MQTTLights, read_config
 
 
 def main():
@@ -17,15 +17,14 @@ def main():
     try:
         with controller.condition:
             controller.condition.wait_for(lambda: controller.connected and controller.subscribed and
-                (controller.availability == "offline" or len(controller.states) == 4), timeout=5)
+                (controller.availability == "offline" or len(controller.states) == len(controller.catalog.states)), timeout=5)
             print("Broker:", f"{config['host']}:{config['port']}")
             print("Połączenie:", "OK" if controller.connected else "BRAK")
             print("Subskrypcje:", "OK" if controller.subscribed else "BRAK")
             print("Dostępność sterownika:", controller.availability or "nieznana (możliwy starszy firmware)")
-            for name, prefix in DEVICES.values():
-                state = controller.states.get(prefix + "/state")
-                brightness = controller.states.get(prefix + "/brightness/state")
-                print(f"LED-y {name}: stan={state[0] if state else 'brak'}, jasność={brightness[0] if brightness else 'brak'}/255")
+            for entry in controller.catalog.entries.values():
+                state = controller.states.get(entry["state"])
+                print(f"{entry['name']}: {state[0] if state else 'brak'}")
             print("To ostatnie wartości zgłoszone przez MQTT, także zapisane wcześniej przez brokera.")
             return 0 if controller.connected and controller.subscribed else 1
     finally:

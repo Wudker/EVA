@@ -17,6 +17,8 @@ import urllib.request
 import wave
 from pathlib import Path
 
+from pi5_start import StartupError, start_services
+from wake_input import BLOCK, WakeError, capture_question, without_wake
 from speech_output import (SpeechError, check_dependencies, speak, run_audio,
                            DEFAULT_PIPER_PYTHON, DEFAULT_PIPER_MODEL, DEFAULT_TTS_SERVER, tts_url)
 
@@ -112,22 +114,25 @@ def record_wav(destination: Path, device: str, seconds: int) -> None:
             process.stderr.close()
 
 
-def transcribe_wav(path: Path, model, recognizer_factory) -> str:
+def transcribe_blocks(blocks, model, factory):
+    rec = factory(model, RATE)
     parts = []
+    for data in blocks:
+        if rec.AcceptWaveform(data):
+            parts.append(json.loads(rec.Result()).get("text", ""))
+    parts.append(json.loads(rec.FinalResult()).get("text", ""))
+    return " ".join(part.strip() for part in parts if part.strip())
+
+
+def transcribe_wav(path: Path, model, recognizer_factory) -> str:
     try:
         with wave.open(str(path), "rb") as audio:
             if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate(),
                     audio.getcomptype()) != (1, 2, RATE, "NONE"):
                 raise ClientError("Nagranie musi być WAV PCM: mono, 16 bit, 16000 Hz.")
-            recognizer = recognizer_factory(model, RATE)
-            while data := audio.readframes(4000):
-                if recognizer.AcceptWaveform(data):
-                    parts.append(json.loads(recognizer.Result()).get("text", ""))
-            # Zachowaj również końcówkę wypowiedzi, bez ciszy na końcu nagrania.
-            parts.append(json.loads(recognizer.FinalResult()).get("text", ""))
+            return transcribe_blocks(iter(lambda: audio.readframes(4000), b""), model, recognizer_factory)
     except (OSError, EOFError, wave.Error) as exc:
         raise ClientError(f"Nie można odczytać WAV: {exc}") from exc
-    return " ".join(part.strip() for part in parts if part.strip())
 
 
 def load_vosk(path: Path):
@@ -216,6 +221,10 @@ def handle_text(text: str, args) -> bool:
         print(f"[kalkulator: {result.get('expression') or 'sprawdzenie działania'}]", flush=True)
     elif result.get("source") == "mqtt":
         print(f"[MQTT: {result.get('device_status', 'wybór polecenia')}]", flush=True)
+    elif result.get("source") == "weather":
+        print("[pogoda: Open-Meteo]", flush=True)
+    elif result.get("source") == "calendar":
+        print("[Kalendarz Google]", flush=True)
     show_ai_timings(result)
     if args.speak:
         try:
@@ -253,6 +262,10 @@ def parse_args(argv=None):
                         help="tempo Pipera: 0.5–2; większa wartość = wolniej")
     parser.add_argument("--tts-fallback", action=argparse.BooleanOptionalAction, default=True,
                         help="po błędzie syntezy Piper użyj eSpeak NG")
+    parser.add_argument("--wake-word", action=argparse.BooleanOptionalAction, default=False,
+                        help="w trybie interaktywnym czekaj równolegle na słowo Ewa i Enter")
+    parser.add_argument("--start-pi5", action=argparse.BooleanOptionalAction, default=False,
+                        help="sprawdź usługi Pi 5 i w razie potrzeby uruchom je przez USB")
     parser.add_argument("--stt-mode", choices=("auto", "isolated", "persistent"), default="auto",
                         help="auto: oddzielny Vosk dla lokalnego Pipera; stały Vosk dla piper-remote")
     parser.add_argument("--audio-diagnostics", action=argparse.BooleanOptionalAction, default=False,
@@ -278,7 +291,8 @@ def parse_args(argv=None):
                        "seconds": int, "speech_rate": int, "speak": bool,
                        "tts_engine": str, "piper_python": str, "piper_model": str,
                        "piper_length_scale": (int, float), "tts_fallback": bool,
-                       "stt_mode": str, "audio_diagnostics": bool, "tts_server": str}
+                       "stt_mode": str, "audio_diagnostics": bool, "tts_server": str,
+                       "wake_word": bool, "start_pi5": bool}
             if not isinstance(config, dict) or set(config) - set(allowed):
                 raise ValueError("dozwolone klucze: " + ", ".join(allowed))
             for key, value in config.items():
@@ -329,17 +343,25 @@ def main(argv=None) -> int:
             first = subprocess.run(["aplay", "-l"], check=False).returncode
             second = subprocess.run(["aplay", "-L"], check=False).returncode
             return int(first != 0 or second != 0)
-        if args.tts_test:
-            say("Cześć Bartłomieju. Tu Ewa. Test głośnika działa.", args)
-            return 0
         if args.list_devices:
             if not shutil.which("arecord"):
                 raise ClientError("Brakuje arecord. Zainstaluj pakiet alsa-utils.")
             first = subprocess.run(["arecord", "-l"], check=False).returncode
             second = subprocess.run(["arecord", "-L"], check=False).returncode
             return int(first != 0 or second != 0)
+        reports = {}
+        if args.start_pi5 and not args.stt_only:
+            remote_voice = args.tts_engine == "piper-remote" and (args.speak or args.tts_test)
+            reports = start_services(args.server, args.tts_server if remote_voice else None,
+                                     brain=not args.tts_test)
+        if args.tts_test:
+            say("Cześć Bartłomieju. Tu Ewa. Test głośnika działa.", args)
+            return 0
         if args.check:
-            print(json.dumps(check_server(args.server), ensure_ascii=False, indent=2))
+            info = reports.get("Brain") or check_server(args.server)
+            if "Piper" in reports:
+                info = {**info, "piper": reports["Piper"]}
+            print(json.dumps(info, ensure_ascii=False, indent=2))
             return 0
         if args.speak and not args.stt_only:
             check_dependencies(args.tts_engine, args.piper_python, args.piper_model, args.tts_fallback)
@@ -348,7 +370,7 @@ def main(argv=None) -> int:
                 raise ClientError("Pytanie --text nie może być puste.")
             return 0 if handle_text(args.text, args) else 1
         if not args.stt_only:
-            info = check_server(args.server)
+            info = reports.get("Brain") or check_server(args.server)
             print(f"Pi 5 połączone. Model: {info.get('model', '?')}; "
                   f"rozgrzewanie: {info.get('warmup', 'brak danych')}", flush=True)
         if args.wav is None and not shutil.which("arecord"):
@@ -370,6 +392,30 @@ def main(argv=None) -> int:
             return 0 if handle_text(recognize(args.wav.expanduser()), args) else 1
         print(f"Nagrywanie: {args.seconds} s, urządzenie: {args.device}. "
               f"Głośnik: {'włączony' if args.speak and not args.stt_only else 'wyłączony'}.")
+        if args.wake_word and isolated:
+            print("Tryb isolated zwalnia model po nagraniu. Dostępny jest Enter. Dla słowa Ewa wybierz --stt-mode persistent.")
+        while args.wake_word and not isolated:
+            try:
+                capture = capture_question(args.device, args.seconds, model, recognizer_factory)
+            except (WakeError, OSError) as exc:
+                print(f"Wybudzanie głosem niedostępne: {exc} Przechodzę na Enter.", file=sys.stderr, flush=True)
+                break
+            if capture is None:
+                return 0
+            pcm, by_voice = capture
+            # arecord jest już zamknięty, także podczas odtwarzania odpowiedzi przez Piper.
+            print("Rozpoznaję mowę...", flush=True)
+            started = time.monotonic()
+            text = transcribe_blocks((pcm[i:i + 4 * BLOCK] for i in range(0, len(pcm), 4 * BLOCK)),
+                                     model, recognizer_factory)
+            print(f"[rozpoznawanie: {time.monotonic() - started:.1f} s]", flush=True)
+            try:
+                ok = handle_text(without_wake(text) if by_voice else text, args)
+            except ClientError as exc:
+                print("Błąd:", exc, file=sys.stderr, flush=True)
+                ok = False
+            if args.once:
+                return 0 if ok else 1
         while True:
             try:
                 command = input("Enter = nagranie; q + Enter = koniec: ").strip().lower()
@@ -400,7 +446,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         print("\nZakończono.", flush=True)
         return 130
-    except (ClientError, SpeechError) as exc:
+    except (ClientError, SpeechError, StartupError) as exc:
         print("Błąd:", exc, file=sys.stderr, flush=True)
         return 1
 

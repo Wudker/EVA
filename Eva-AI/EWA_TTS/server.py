@@ -119,6 +119,7 @@ def make_handler(service):
             if not service.lock.acquire(blocking=False):
                 self.respond(503, {"error": "Piper zajęty; spróbuj po zakończeniu syntezy"})
                 return
+            audio = None
             try:
                 started = time.monotonic()
                 audio = service.render(text.strip(), scale)
@@ -126,11 +127,12 @@ def make_handler(service):
                              time.monotonic() - started, len(text.strip()), memory_info())
             except Exception:
                 logging.exception("Błąd syntezy Pipera")
-                self.respond(500, {"error": "Błąd syntezy; sprawdź terminal serwera"})
-                return
             finally:
                 service.lock.release()
-            self.respond(200, audio, "audio/wav")
+            if audio is None:
+                self.respond(500, {"error": "Błąd syntezy. Sprawdź dziennik serwera Pipera."})
+            else:
+                self.respond(200, audio, "audio/wav")
     return Handler
 
 

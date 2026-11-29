@@ -13,7 +13,10 @@ import urllib.request
 from contextlib import closing
 from pathlib import Path
 from .calculator import calculate
-from .smartroom import DisabledLights, parse_command, target_from
+from .smartroom import DEFAULT_CATALOG, DisabledLights, parse_command, target_from
+from .topic_catalog import LEGACY
+from .weather import Weather, weather_intent
+from .google_calendar import GoogleCalendar, calendar_day
 from .light_commands import (LIGHT_PROPERTIES, LIGHT_RULES, command_from_ai,
                              can_change_lights, mentioned_targets, command_description,
                              percent_from, raw_brightness, normalize, LIGHT_WORDS,
@@ -273,32 +276,37 @@ def _safe_alias_from_query(alias: str, question: str) -> bool:
 
 class Brain:
     def __init__(self, projects_path: Path = PROJECTS_PATH, db_path: Path = DB_PATH,
-                 model_client=None, lights=None, light_client=None):
+                 model_client=None, lights=None, light_client=None, weather=None, calendar=None):
         self.store = MemoryStore(projects_path, db_path)
         self.db_path = Path(db_path)
         self.model_client = model_client or call_ollama
         self.light_client = light_client or model_client or call_light_ollama
         self.lock = threading.RLock()
+        self.model_lock = threading.Lock()
         self.warmup_state = "not_started"
         self.lights = lights if lights is not None else DisabledLights()
         self.light_context = {}
+        self.catalog = getattr(self.lights, "catalog", None) or DEFAULT_CATALOG
+        self.weather = weather if weather is not None else Weather()
+        self.calendar = calendar if calendar is not None else GoogleCalendar()
 
     def warmup(self) -> None:
         """Rozgrzej model i instrukcje raz, bez historii, potwierdzeń i zapisów faktów."""
-        with self.lock:
-            if self.warmup_state != "not_started":
-                return
-            self.warmup_state = "running"
-            try:
+        try:
+            with self.lock:
+                if self.warmup_state != "not_started":
+                    return
+                self.warmup_state = "running"
                 context = self.store.get_context("Cześć.", [])
+            # Tylko wywołania modelu czekają na rozgrzanie. MQTT i kalkulator mogą już odpowiadać.
+            with self.model_lock:
                 self.model_client([], "Cześć.", context)
-            except Exception:
-                # Błąd rozgrzewania nie wyłącza API; późniejsze pytanie może się udać.
-                self.warmup_state = "error"
-                logging.exception("Rozgrzewanie E.W.A. nie powiodło się")
-            else:
-                self.warmup_state = "ready"
-                logging.info("E.W.A.: model i instrukcje rozgrzane")
+        except Exception:
+            self.warmup_state = "error"
+            logging.exception("Rozgrzewanie E.W.A. nie powiodło się")
+        else:
+            self.warmup_state = "ready"
+            logging.info("E.W.A.: model i instrukcje rozgrzane")
 
     def health(self) -> dict:
         try:
@@ -320,6 +328,24 @@ class Brain:
         with self.lock, closing(db_connect(self.db_path)) as db:
             history = recent(db, session_id)
             pending = get_pending(db, session_id)
+            proposal = self.calendar.propose(text)
+            if proposal is not None:
+                clear_pending(db, session_id)
+                self.light_context.pop(session_id, None)
+                if "event" in proposal:
+                    set_pending(db, session_id, "clarification", {"tool": "calendar_insert", "event": proposal["event"], "expires": time.time() + 90})
+                return {"source": "calendar", "type": "clarify", "text": proposal["text"], "session_id": session_id, "memory": "none"}
+            if pending and pending[0] == "clarification" and pending[1].get("tool") == "calendar_insert":
+                payload = pending[1]
+                clear_pending(db, session_id)
+                short = normal(text).strip(" .!?")
+                if short in YES or short in NO:
+                    message = "Anulowałam zapis."
+                    if short in YES:
+                        message = (self.calendar.insert(payload["event"]) if time.time() <= payload["expires"]
+                                   else "Potwierdzenie wygasło. Podaj ponownie wydarzenie.")
+                    return {"source": "calendar", "type": "answer", "text": message, "session_id": session_id, "memory": "none"}
+                pending = None
             confirmed_note = ""
             if pending:
                 kind, payload = pending
@@ -364,6 +390,19 @@ class Brain:
                                           "Wykonanie poleceń sprzętowych potwierdza kod serwera.")
                     else:
                         clear_pending(db, session_id)
+            local = self._local_request(text)
+            if local is not None:
+                if pending:
+                    clear_pending(db, session_id)
+                target = local.get("light_target")
+                if target:
+                    self._remember_light_target(session_id, target)
+                else:
+                    self.light_context.pop(session_id, None)
+                result = {**local, "session_id": session_id, "memory": "none"}
+                summary = "Odczyt kalendarza." if local["source"] == "calendar" else result["text"]
+                save_turn(db, session_id, text, summary)
+                return result
             lighting = self._handle_lights(text, pending, db, session_id)
             if lighting is not None:
                 result = {**lighting, "session_id": session_id, "memory": "none"}
@@ -384,7 +423,8 @@ class Brain:
                                    if last_target else "Nie ma bieżącego obwodu LED. Nie wybieraj go z dawnej historii.")
             try:
                 client = self.light_client if self.lights.enabled and lighting_candidate(text) else self.model_client
-                response = client(history, text, context, confirmed_note)
+                with self.model_lock:
+                    response = client(history, text, context, confirmed_note)
             except (OllamaError, ValueError, KeyError, TypeError) as exc:
                 raise OllamaError(str(exc)) from exc
             answer = response.get("text", "").strip()
@@ -429,6 +469,29 @@ class Brain:
                 self._handle_memory_proposal(response, text, db, session_id, result)
             save_turn(db, session_id, text, result["text"])
             return result
+
+    def _local_request(self, text):
+        day = calendar_day(text)
+        if day is not None:
+            return self.calendar.answer(day)
+        period = weather_intent(text)
+        if period:
+            return self.weather.answer(period)
+        if self.catalog is None:
+            return None
+        command = self.catalog.parse(text)
+        if command is None:
+            return None
+        if command.get("key") in LEGACY and parse_command(text):
+            return None  # Dotychczasowe polecenia LED zachowują kontekst rozmowy.
+        if "error" in command:
+            return {"type": "clarify", "text": command["error"], "source": "mqtt"}
+        if command["action"] == "list":
+            names = ", ".join(entry["name"] for entry in self.catalog.entries.values())
+            return {"type": "answer", "text": "W katalogu MQTT mam: " + names + ".", "source": "mqtt"}
+        result = self.lights.execute(command)
+        target = self.catalog.entries[command["key"]].get("light_target")
+        return {**result, "light_target": target} if target else result
 
     def _handle_lights(self, text, pending, db, session_id):
         command = parse_command(text)
@@ -494,13 +557,16 @@ class Brain:
             set_pending(db, session_id, "clarification", {
                 **command, "tool": "led", "expires_at": command.get("expires_at", time.time() + 60)})
             return {"type": "clarify", "text": question, "source": "mqtt"}
+        self._remember_light_target(session_id, command["target"])
+        return self.lights.execute(command)
+
+    def _remember_light_target(self, session_id, target):
         # Kontekst jest osobny dla każdej rozmowy i wygasa po dwóch minutach lub zmianie tematu.
         now = time.time()
         self.light_context = {key: value for key, value in self.light_context.items() if value["expires_at"] >= now}
         if len(self.light_context) >= 100 and session_id not in self.light_context:
             self.light_context.pop(next(iter(self.light_context)))
-        self.light_context[session_id] = {"target": command["target"], "expires_at": now + 120}
-        return self.lights.execute(command)
+        self.light_context[session_id] = {"target": target, "expires_at": now + 120}
 
     def _handle_model_lights(self, response, text, db, session_id):
         try:

@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "entries": {
+    "controller": {
+      "name": "Dostępność sterownika LED",
+      "type": "enum",
+      "aliases": [
+        "sterownik LED",
+        "dostępność sterownika",
+        "status sterownika",
+        "stan sterownika LED",
+        "dostępność sterownika LED",
+        "sterownik oświetlenia"
+      ],
+      "state": "smartroom/workshop/led_controller/availability",
+      "values": {
+        "online": "online",
+        "offline": "offline"
+      }
+    },
+    "bed_power": {
+      "name": "LED-y przy łóżku",
+      "type": "switch",
+      "aliases": [
+        "oświetlenie przy łóżku"
+      ],
+      "state": "smartroom/workshop/led_bed/state",
+      "set": "smartroom/workshop/led_bed/set",
+      "online": "controller",
+      "light_target": "bed"
+    },
+    "bed_brightness": {
+      "name": "Jasność przy łóżku",
+      "type": "level",
+      "aliases": [
+        "jasność LED-ów przy łóżku"
+      ],
+      "state": "smartroom/workshop/led_bed/brightness/state",
+      "set": "smartroom/workshop/led_bed/brightness/set",
+      "online": "controller",
+      "light_target": "bed"
+    },
+    "shelf_power": {
+      "name": "LED-y na półce",
+      "type": "switch",
+      "aliases": [
+        "oświetlenie na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/state",
+      "set": "smartroom/workshop/led_shelf/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_brightness": {
+      "name": "Jasność na półce",
+      "type": "level",
+      "aliases": [
+        "jasność LED-ów na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/brightness/state",
+      "set": "smartroom/workshop/led_shelf/brightness/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "bed_color": {
+      "name": "Kolor przy łóżku",
+      "type": "rgb",
+      "aliases": [
+        "kolor LED przy łóżku",
+        "kolor LED-ów przy łóżku",
+        "kolor światła przy łóżku",
+        "kolor taśmy przy łóżku"
+      ],
+      "state": "smartroom/workshop/led_bed/color/state",
+      "set": "smartroom/workshop/led_bed/color/set",
+      "online": "controller",
+      "light_target": "bed"
+    },
+    "bed_period": {
+      "name": "Okres oddychania",
+      "type": "integer",
+      "aliases": [
+        "czas oddychania",
+        "okres oddychania przy łóżku",
+        "czas oddechu"
+      ],
+      "state": "smartroom/workshop/led_bed/breath_period_s/state",
+      "set": "smartroom/workshop/led_bed/breath_period_s/set",
+      "online": "controller",
+      "min": 0,
+      "max": 10,
+      "unit": "s",
+      "light_target": "bed"
+    },
+    "shelf_comet": {
+      "name": "Efekt kometa na półce",
+      "type": "switch",
+      "aliases": [
+        "kometa",
+        "kometa na półce",
+        "kometę",
+        "kometę na półce",
+        "comet",
+        "comet na półce",
+        "efekt kometa",
+        "efekt kometę",
+        "efekt kometę na półce",
+        "efekt comet",
+        "efekt comet na półce",
+        "efekt komety",
+        "efekt komety na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/comet/state",
+      "set": "smartroom/workshop/led_shelf/effect/comet/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_rainbow": {
+      "name": "Efekt tęcza na półce",
+      "type": "switch",
+      "aliases": [
+        "tęcza",
+        "tęcza na półce",
+        "tęczę",
+        "tęczę na półce",
+        "rainbow",
+        "rainbow na półce",
+        "efekt tęcza",
+        "efekt tęczę",
+        "efekt tęczę na półce",
+        "efekt rainbow",
+        "efekt rainbow na półce",
+        "efekt tęczy",
+        "efekt tęczy na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/rainbow/state",
+      "set": "smartroom/workshop/led_shelf/effect/rainbow/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_reactor_gate": {
+      "name": "Efekt reactor gate na półce",
+      "type": "switch",
+      "aliases": [
+        "reactor gate",
+        "reactor gate na półce",
+        "bramę reaktora",
+        "bramę reaktora na półce",
+        "efekt reactor gate",
+        "efekt bramę reaktora",
+        "efekt bramę reaktora na półce",
+        "efekt bramy reaktora",
+        "efekt bramy reaktora na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/reactor_gate/state",
+      "set": "smartroom/workshop/led_shelf/effect/reactor_gate/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_arc_reactor": {
+      "name": "Efekt arc reactor na półce",
+      "type": "switch",
+      "aliases": [
+        "arc reactor",
+        "arc reactor na półce",
+        "reaktor łukowy",
+        "reaktor łukowy na półce",
+        "efekt arc reactor",
+        "efekt reaktor łukowy",
+        "efekt reaktor łukowy na półce",
+        "efekt reaktora łukowego",
+        "efekt reaktora łukowego na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/arc_reactor/state",
+      "set": "smartroom/workshop/led_shelf/effect/arc_reactor/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_repulsor_charge": {
+      "name": "Efekt repulsor charge na półce",
+      "type": "switch",
+      "aliases": [
+        "repulsor charge",
+        "repulsor charge na półce",
+        "ładowanie repulsora",
+        "ładowanie repulsora na półce",
+        "efekt repulsor charge",
+        "efekt ładowanie repulsora",
+        "efekt ładowanie repulsora na półce",
+        "efekt ładowania repulsora",
+        "efekt ładowania repulsora na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/repulsor_charge/state",
+      "set": "smartroom/workshop/led_shelf/effect/repulsor_charge/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_suit_boot": {
+      "name": "Efekt suit boot na półce",
+      "type": "switch",
+      "aliases": [
+        "suit boot",
+        "suit boot na półce",
+        "start zbroi",
+        "start zbroi na półce",
+        "efekt suit boot",
+        "efekt start zbroi",
+        "efekt start zbroi na półce",
+        "efekt startu zbroi",
+        "efekt startu zbroi na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/suit_boot/state",
+      "set": "smartroom/workshop/led_shelf/effect/suit_boot/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_breath": {
+      "name": "Efekt oddychanie na półce",
+      "type": "switch",
+      "aliases": [
+        "oddychanie",
+        "oddychanie na półce",
+        "oddech",
+        "oddech na półce",
+        "breath",
+        "breath na półce",
+        "efekt oddychanie",
+        "efekt oddech",
+        "efekt oddech na półce",
+        "efekt breath",
+        "efekt breath na półce",
+        "efekt oddechu",
+        "efekt oddechu na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/breath/state",
+      "set": "smartroom/workshop/led_shelf/effect/breath/set",
+      "online": "controller",
+      "light_target": "shelf"
+    },
+    "shelf_current": {
+      "name": "Aktualny efekt na półce",
+      "type": "enum",
+      "aliases": [
+        "aktualny efekt",
+        "bieżący efekt",
+        "efekt na półce",
+        "aktywny efekt na półce",
+        "efekt jest teraz na półce",
+        "efekt jest teraz na szafce",
+        "efekt teraz gra na półce"
+      ],
+      "state": "smartroom/workshop/led_shelf/effect/current/state",
+      "online": "controller",
+      "values": {
+        "comet": "kometa",
+        "rainbow": "tęcza",
+        "reactor_gate": "reactor gate",
+        "arc_reactor": "arc reactor",
+        "repulsor_charge": "repulsor charge",
+        "suit_boot": "suit boot",
+        "breath": "oddychanie",
+        "unknown": "nieznany"
+      },
+      "light_target": "shelf"
+    }
+  }
+}
