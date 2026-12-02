@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import uuid
 import urllib.error
@@ -10,25 +11,60 @@ import urllib.request
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from .calendar_draft import event_parts, key, wants_event
 from .google_token import TOKEN_PATH, save_token
 from .light_commands import request_text
 
 ZONE = ZoneInfo("Europe/Warsaw")
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
-DAYS = {"dzis": 0, "dzisiaj": 0, "jutro": 1}
+DAYS = {"dzis": 0, "dzisiaj": 0, "jutro": 1, "pojutrze": 2}
+for offset, stem in enumerate(("dzisiejsz", "jutrzejsz", "pojutrzejsz")):
+    DAYS.update({stem + ending: offset for ending in ("y", "a", "e", "ego", "ej", "ym", "ych", "ymi")})
 QUESTIONS = {"kalendarz", "kalendarz na", "odczytaj kalendarz", "sprawdz kalendarz", "podaj plan dnia",
              "co mam w kalendarzu", "co jest w kalendarzu", "jakie mam wydarzenia", "jakie mam spotkania",
-             "jakie mam plany w kalendarzu", "pokaz moj kalendarz"}
+             "jakie mam plany w kalendarzu", "pokaz moj kalendarz", "plan dnia", "co mam w planach",
+             "co jest w planach", "jakie mam plany", "jaki mam plan dnia", "co mam zaplanowane",
+             "co mam do zrobienia", "co jest do zrobienia", "sprawdz plan dnia", "pokaz plan dnia"}
+TASK_QUESTION = re.compile(r"(?:co (?:(?:jest |mam |mamy )?do zrobienia|(?:musze|mam|powinienem) zrobic|"
+                           r"mnie czeka|mam)|(?:w )?planach|(?:moje )?plany|(?:(?:moj|jaki mam|pokaz|sprawdz) )?plan)")
+READ_CALENDAR = re.compile(r"\b(?:sprawdz|pokaz|odczytaj|przeczytaj)(?: mi)? "
+                           r"(?:(?:moj )?kalendarz|w (?:moim )?kalendarzu)\b")
+DAY_WORD = re.compile(r"\b(?:na |w dniu )?(" + "|".join(DAYS) + r")\b")
+LIGHT_CORRECTION = re.compile(r"^(?:(?:(?:nie|jesli|jezeli) )?chodzi(?: mi)? o |nie (?:o )?)"
+                              r"(?:swiatl[ao]|ledy|oswietlenie) (?:tylko|lecz|ale) (?:o )?(?=(?:moj )?kalendarz\b)")
 
 
 def calendar_day(text):
-    words = request_text(text).split()
-    offsets = {DAYS[w] for w in words if w in DAYS}
-    rest = " ".join(w for w in words if w not in DAYS)
+    query = request_text(text)
+    # Przecinek odróżnia „nie, chodzi mi o kalendarz” od dosłownego zaprzeczenia.
+    query = re.sub(r"^nie\s*[,;]\s*(?=chodzi mi o |mam na mysli )", "", query)
+    query = " ".join(re.findall(r"\w+", query))
+    query = LIGHT_CORRECTION.sub("", query)
+    query = re.sub(r"^(?:chodzi mi o |mam na mysli |pytam o )", "", query)
+    offsets = {DAYS[word] for word in DAY_WORD.findall(query)}
+    if len(offsets) > 1:
+        return None
+    rest = " ".join(DAY_WORD.sub(" ", query).split())
+    requested = bool(READ_CALENDAR.search(rest))
+    rest = " ".join(READ_CALENDAR.sub(" ", rest).split())
     if rest.endswith(" na"):
         rest = rest[:-3]
-    if rest in QUESTIONS and len(offsets) <= 1:
+    if rest in QUESTIONS or (requested and not rest):
         return next(iter(offsets), 0)
+    # Wypowiedź może zaczynać się od nazwy usługi albo kończyć „sprawdź kalendarz”.
+    without_calendar = re.sub(r"^(?:moj )?kalendarz(?: |$)|(?:^| )w (?:moim )?kalendarzu$", "", rest).strip()
+    mentions_calendar = without_calendar != rest
+    if (offsets or requested or mentions_calendar) and (TASK_QUESTION.fullmatch(without_calendar)
+            or (mentions_calendar and not without_calendar) or without_calendar in QUESTIONS):
+        return next(iter(offsets), 0)
+    return None
+
+
+def uncertain_calendar_day(text):
+    """Vosk zwykle pomija przecinki. Samo „nie chodzi mi o kalendarz” wymaga potwierdzenia."""
+    query = request_text(text)
+    if re.fullmatch(r"nie (?:chodzi mi o|mam na mysli) (?:moj )?kalendarz(?: (?:na )?(?:dzis|dzisiaj|jutro|pojutrze))?", query):
+        return calendar_day(query[4:])
     return None
 
 
@@ -112,38 +148,61 @@ def read_pages(token, begin, end):
     return items[:6]
 
 
+def calendar_hours():
+    hours = "zerowej pierwszej drugiej trzeciej czwartej piątej szóstej siódmej ósmej dziewiątej dziesiątej jedenastej dwunastej trzynastej czternastej piętnastej szesnastej siedemnastej osiemnastej dziewiętnastej dwudziestej".split()
+    spoken = {word: i for i, word in enumerate(hours)}
+    spoken.update({"dwudziestej " + hours[i]: 20 + i for i in (1, 2, 3)})
+    return tuple(spoken)
+
+
+HOUR_NAMES = calendar_hours()
+
+
+def spoken_time(stamp):
+    # Te same formy godzin służą rozpoznawaniu poleceń i wymowie przez Pipera.
+    if stamp.hour == 0 and stamp.minute == 0:
+        return "północy"
+    hour = HOUR_NAMES[stamp.hour]
+    if not stamp.minute:
+        return hour
+    minute = f"zero {stamp.minute}" if stamp.minute < 10 else str(stamp.minute)
+    return f"{hour} {minute}"
+
+
+def event_color(title):
+    words = key(title)
+    for pattern, color in ((r"\b(?:kolos\w*|kolokw\w*|zalicz\w*|egzamin\w*)", "11"),
+                           (r"\b(?:praca|pracy|prace|dyzur\w*|zmiana w pracy)\b", "10"),
+                           (r"\b(?:solar\w*|suntracker\w*|mppt|sloneczn\w*|fotowolta\w*)", "5")):
+        if re.search(pattern, words):
+            return color
+    return random.choice(("1", "2", "3", "4", "6", "7", "9"))
+
+
 class GoogleCalendar:
-    def __init__(self, *, authorized=False, path=TOKEN_PATH, fetch=list_events, now=None):
+    def __init__(self, *, authorized=False, path=TOKEN_PATH, fetch=list_events, now=None, extract=None):
         self.authorized, self.path, self.fetch = authorized, path, fetch
+        self.extract = extract
         self.now = now or (lambda: datetime.now(ZONE))
 
     def propose(self, text):
-        prefix = re.match(r"^(?:dodaj|zapisz) (?:wydarzenie |spotkanie )?do kalendarza\b", text, re.I)
-        if not prefix:
+        if not wants_event(text):
             return None
         if not self.authorized:
             return {"text": "Włącz klucz API E.W.A. na Pi 5."}
-        rest = text[prefix.end():].strip(" :,.")
-        match = re.fullmatch(r"(.+?) (dziś|dzisiaj|jutro) o (.+)", rest, re.I)
-        hint = "Powiedz na przykład: dodaj do kalendarza warsztat jutro o piętnastej."
-        if not match or len(match[1]) > 160:
-            return {"text": hint}
-        hours = "zerowej pierwszej drugiej trzeciej czwartej piątej szóstej siódmej ósmej dziewiątej dziesiątej jedenastej dwunastej trzynastej czternastej piętnastej szesnastej siedemnastej osiemnastej dziewiętnastej dwudziestej".split()
-        spoken = {word: i for i, word in enumerate(hours)}
-        spoken.update({"dwudziestej " + hours[i]: 20 + i for i in (1, 2, 3)})
-        hour_text = match[3].lower().strip(" .!?")
-        parts = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?", hour_text)
-        h, m = (int(parts[1]), int(parts[2] or 0)) if parts else (spoken.get(hour_text, -1), 0)
-        if not (0 <= h <= 23 and 0 <= m <= 59):
-            return {"text": hint}
-        day = self.now().date() + timedelta(days=int(match[2].lower() == "jutro"))
-        begin = datetime.combine(day, time(h, m), tzinfo=ZONE)
-        if begin.replace(fold=1).utcoffset() != begin.utcoffset():
-            return {"text": "Ta godzina wypada w czasie zmiany zegara. Podaj inną godzinę."}
-        end = datetime.fromtimestamp(begin.timestamp() + 3600, ZONE)
-        event = {"id": uuid.uuid4().hex, "summary": match[1],
+        now = self.now().astimezone(ZONE)
+        try:
+            title, begin, end = event_parts(text, now, HOUR_NAMES, self.extract)
+        except ValueError as exc:
+            return {"text": str(exc)}
+        event = {"id": uuid.uuid4().hex, "summary": title, "colorId": event_color(title),
                  "start": {"dateTime": begin.isoformat()}, "end": {"dateTime": end.isoformat()}}
-        return {"event": event, "text": f"Dodać {match[1]}, {day:%d.%m}, od {begin:%H:%M} do {end:%H:%M}? Powiedz tak lub nie."}
+        offset = (begin.date() - now.date()).days
+        day = {0: "dzisiaj", 1: "jutro", 2: "pojutrze"}.get(offset, begin.strftime("%d.%m.%Y"))
+        end_day = "" if begin.date() == end.date() else f" dnia {end:%d.%m.%Y}"
+        prompt = "Powiedz tak lub nie."
+        return {"event": event, "text": f"Dodać {title}, {begin:%d.%m}, od {begin:%H:%M} do {end:%H:%M}{end_day}? {prompt}",
+                "speech_text": f"Dodać {title}, {day}, od {spoken_time(begin)} do {spoken_time(end)}{end_day}? {prompt}"}
 
     def insert(self, event):
         if not self.authorized:
@@ -170,19 +229,21 @@ class GoogleCalendar:
         day = self.now().date() + timedelta(days=offset)
         begin = datetime.combine(day, time.min, tzinfo=ZONE)
         end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=ZONE)
-        when = "Jutro" if offset else "Dzisiaj"
+        when = {0: "Dzisiaj", 1: "Jutro", 2: "Pojutrze"}[offset]
         try:
             items = self.fetch(self.path, begin, end)
-            lines = []
+            lines, speech = [], []
             for item in items[:5]:
                 start = item["start"]
                 if "dateTime" in start:
                     stamp = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00")).astimezone(ZONE)
                     label = stamp.strftime("%H:%M") if stamp.date() == day else "Rozpoczęte wcześniej"
+                    spoken = "O " + spoken_time(stamp) if stamp.date() == day else label
                 else:
-                    label = "Cały dzień"
+                    label = spoken = "Cały dzień"
                 title = " ".join((item.get("summary") or "Wydarzenie bez nazwy").split())[:120]
                 lines.append(f"{label}, {title}.")
+                speech.append(f"{spoken}, {title}.")
         except CalendarError as exc:
             return {**result, "text": str(exc), "available": False}
         except (OSError, ValueError, KeyError, TypeError):
@@ -190,4 +251,6 @@ class GoogleCalendar:
         if not lines:
             return {**result, "text": when + " masz pusty kalendarz."}
         tail = " W kalendarzu są też dalsze wydarzenia." if len(items) > 5 else ""
-        return {**result, "text": when + " w kalendarzu. " + " ".join(lines) + tail}
+        prefix = when + " w kalendarzu. "
+        return {**result, "text": prefix + " ".join(lines) + tail,
+                "speech_text": prefix + " ".join(speech) + tail}

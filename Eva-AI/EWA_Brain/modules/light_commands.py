@@ -146,11 +146,16 @@ def brightness_command(text):
 
 
 def lighting_candidate(text):
-    text = normalize(text)
-    if re.match(r"^(?:jak|dlaczego|po co|wyjasnij|opisz|co to)\b", text):
+    text = request_text(text)
+    if re.match(r"^(?:jak|dlaczego|po co|wyjasnij|opisz|co to)\b", text) or re.search(
+            r"\b(?:projekt|projekcie|projektu|zapamietaj|zapisz|kalendarz\w*)\b", text):
         return False
-    return bool(re.search(LIGHT_WORDS + r"|\b(?:jasnosc|jasniej|ciemniej|rozjasnij|przyciemnij|podswietl|oswietl|rozswietl)\b", text)
-                or mentioned_targets(text)) and not bool(re.search(r"\b(?:projekt|projekcie|projektu|zapamietaj|zapisz)\b", text))
+    if re.search(r"\b(?:jasniej|ciemniej|rozjasnij|przyciemnij|podswietl|oswietl|rozswietl)\b", text):
+        return True
+    has_device = re.search(LIGHT_WORDS + r"|\bjasnosc\b", text) or mentioned_targets(text) & {"shelf", "bed"}
+    return bool(has_device and re.search(r"\b(?:wlacz|wylacz|zapal|zgas|zaswiec|odpal|uruchom|ustaw|zmien|"
+                                         r"zwieksz|zmniejsz|daj|zrob|jaka|stan|status|sprawdz|swieci|swieca|"
+                                         r"wlaczon[aye]|wylaczon[aye])\b", text))
 
 
 def percent_in_utterance(text):
@@ -187,6 +192,15 @@ def question_command(text):
 
 def parse_command(text):
     text = request_text(text)
+    # Vosk potrafi zgubić czasownik. Liczba obok nazwy obwodu nie wybiera operacji.
+    words = text.split()
+    if words and (words[0] in NUMBER_WORDS or words[0].rstrip("%").isdigit()):
+        i = 1
+        while i < len(words) and words[i] in NUMBER_WORDS | {"procent", "procenty", "proc"}:
+            i += 1
+        device = " ".join(words[i:])
+        if re.search(LIGHT_WORDS, device) and (target_from(device) or re.fullmatch(LIGHT_WORDS, device)):
+            return {"error": "Usłyszałam nazwę świateł. Powtórz proszę, co mam z nimi zrobić."}
     action, value, target = None, None, ""
     match = re.fullmatch(r"(?:podaj stan|pokaz stan|sprawdz stan|jaki jest stan|stan|"
                          r"podaj jasnosc|sprawdz jasnosc|jaka jest jasnosc)(?: (.+))?", text)

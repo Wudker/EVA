@@ -9,7 +9,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from modules.brain import Brain, OllamaError
+from modules.brain import Brain, OllamaError, calendar_fields
 from modules.api_auth import read_key
 from modules.google_calendar import GoogleCalendar
 from modules.smartroom import read_config, load_lights
@@ -21,7 +21,8 @@ API_KEY = read_key(CONFIG / "api.key")
 MQTT_CONFIG = read_config(CONFIG / "mqtt.local.json")
 if MQTT_CONFIG is not None and API_KEY is None:
     raise RuntimeError("MQTT wymaga klucza HTTP. Uruchom python3 instalation/configure_mqtt.py")
-brain = Brain(lights=load_lights(MQTT_CONFIG), calendar=GoogleCalendar(authorized=API_KEY is not None))
+brain = Brain(lights=load_lights(MQTT_CONFIG),
+              calendar=GoogleCalendar(authorized=API_KEY is not None, extract=calendar_fields))
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 

@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import wave
 from pathlib import Path
 
@@ -225,10 +226,12 @@ def handle_text(text: str, args) -> bool:
         print("[pogoda: Open-Meteo]", flush=True)
     elif result.get("source") == "calendar":
         print("[Kalendarz Google]", flush=True)
+    elif result.get("source") == "github" and result.get("sha"):
+        print(f"[GitHub: {result['repository']} @ {result['sha'][:8]}]", flush=True)
     show_ai_timings(result)
     if args.speak:
         try:
-            say(result["text"], args)
+            say(result.get("speech_text") or result["text"], args)
         except SpeechError as exc:
             print(f"Błąd głośnika: {exc}. Odpowiedź tekstowa jest powyżej; pytania nie wysyłam ponownie.",
                   file=sys.stderr, flush=True)
@@ -249,7 +252,7 @@ def parse_args(argv=None):
                         help="katalog rozpakowanego modelu Vosk")
     parser.add_argument("--device", default="default", help="urządzenie ALSA, np. plughw:CARD=...,DEV=0")
     parser.add_argument("--seconds", type=int, default=8, help="czas nagrania: 1–30 s (domyślnie 8)")
-    parser.add_argument("--session", default="ewa-voice", help="stały identyfikator rozmowy")
+    parser.add_argument("--session", help="wznów wskazaną rozmowę (domyślnie nowa w trybie interaktywnym)")
     parser.add_argument("--timeout", type=float, default=390, help="limit oczekiwania na API w sekundach")
     parser.add_argument("--output-device", default="default", help="wyjście ALSA dla głośnika")
     parser.add_argument("--voice", default="pl", help="głos eSpeak NG, domyślnie pl")
@@ -309,6 +312,10 @@ def parse_args(argv=None):
         parser.error("--server musi być adresem http(s)://host:port, bez /chat ani /health")
     if not 1 <= args.seconds <= 30:
         parser.error("--seconds musi być liczbą od 1 do 30")
+    if args.session is None:
+        # Kolejne pojedyncze polecenia z terminala mogą tworzyć parę pytanie/potwierdzenie.
+        single = args.text is not None or args.wav is not None or args.once
+        args.session = "ewa-voice" if single else "ewa-voice-" + uuid.uuid4().hex[:16]
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", args.session):
         parser.error("--session: 1–32 znaki, litery ASCII, cyfry, _ lub -")
     if not 1 <= args.timeout <= 3600:

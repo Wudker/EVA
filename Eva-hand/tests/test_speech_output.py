@@ -74,6 +74,16 @@ else:
         self.assertIn("Unknown PCM bad", errors.getvalue())
         self.assertFalse(Path(json.loads(self.log.read_text())["wav"]).exists())
 
+    def test_calendar_uses_spoken_time_and_keeps_numeric_time_on_screen(self):
+        args = client.parse_args(["--speak"])
+        result = {"source": "calendar", "text": "07:00, Praca.", "speech_text": "O siódmej, Praca."}
+        output = io.StringIO()
+        with patch.object(client, "ask_brain", return_value=result), patch.object(client, "say") as speak, \
+             contextlib.redirect_stdout(output):
+            self.assertTrue(client.handle_text("Co mam jutro w kalendarzu?", args))
+        self.assertIn("07:00, Praca.", output.getvalue())
+        speak.assert_called_once_with("O siódmej, Praca.", args)
+
     def test_tts_test_runs_without_vosk_or_server(self):
         with patch.object(client, "load_vosk") as vosk, patch.object(client, "check_server") as health, \
              patch.object(client, "ask_brain") as api:

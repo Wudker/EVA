@@ -34,6 +34,10 @@ def init_db(db_path: Path) -> None:
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(session_id,id);
+        CREATE TABLE IF NOT EXISTS chat_boundaries (
+            session_id TEXT PRIMARY KEY,
+            last_message_id INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS pending (
             session_id TEXT PRIMARY KEY,
             kind TEXT NOT NULL CHECK(kind IN ('memory','clarification')),
@@ -59,15 +63,21 @@ def db_connect(db_path: Path):
     return db
 
 
-def save_turn(db, session_id: str, user: str, answer: str) -> None:
+def save_turn(db, session_id: str, user: str, answer: str, *, end_topic=False) -> None:
     db.executemany("INSERT INTO messages(session_id,role,content) VALUES(?,?,?)", [
         (session_id, "user", user), (session_id, "assistant", answer)])
+    if end_topic:
+        db.execute("""INSERT OR REPLACE INTO chat_boundaries(session_id,last_message_id)
+                      SELECT ?, MAX(id) FROM messages WHERE session_id=?""", (session_id, session_id))
     db.commit()
 
 
-def recent(db, session_id: str, limit: int = 8) -> list[dict]:
-    rows = db.execute("SELECT role,content FROM messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
-                      (session_id, limit)).fetchall()
+def recent(db, session_id: str, limit: int = 8, *, active_topic=False) -> list[dict]:
+    # Pełna historia pozostaje dostępna w dzienniku. Model dostaje tylko bieżący temat.
+    query = "SELECT role,content FROM messages WHERE session_id=:session"
+    if active_topic:
+        query += " AND id > COALESCE((SELECT last_message_id FROM chat_boundaries WHERE session_id=:session),0)"
+    rows = db.execute(query + " ORDER BY id DESC LIMIT :limit", {"session": session_id, "limit": limit}).fetchall()
     return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
 

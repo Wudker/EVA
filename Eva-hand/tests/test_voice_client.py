@@ -62,6 +62,25 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.received[0][2]["text"], "Żółć, światło i pamięć")
         self.assertEqual([item[2]["session_id"] for item in self.received], ["ewa-test", "ewa-test"])
 
+    def test_interactive_restart_opens_another_session_and_silence_never_calls_chat(self):
+        sessions = [client.parse_args(["--server", self.url, "--wake-word", "--no-speak"]) for _ in range(2)]
+        for args in sessions:
+            self.assertRegex(args.session, r"^[A-Za-z0-9_-]{1,32}$")
+        with contextlib.redirect_stdout(io.StringIO()):
+            for question in ("", "Zaświeć wszystkie światła", "Co dzisiaj muszę zrobić?"):
+                client.handle_text(question, sessions[0])
+            client.handle_text("Chodzi mi o kalendarz", sessions[1])
+        ids = [payload["session_id"] for _, _, payload in self.received]
+        self.assertEqual(ids, [sessions[0].session, sessions[0].session, sessions[1].session])
+        self.assertNotEqual(ids[0], ids[-1])
+
+    def test_one_shot_commands_and_explicit_session_allow_a_later_confirmation(self):
+        first = client.parse_args(["--text", "Dodaj trening jutro o 10"])
+        second = client.parse_args(["--text", "tak"])
+        self.assertEqual(first.session, second.session)
+        self.assertEqual(client.parse_args(["--once"]).session, first.session)
+        self.assertEqual(client.parse_args(["--session", "stala"]).session, "stala")
+
     def test_blank_and_oversize_questions_never_leave_client(self):
         for text in (" ", "a" * 601):
             with self.subTest(text_length=len(text)), self.assertRaises(client.ClientError):
