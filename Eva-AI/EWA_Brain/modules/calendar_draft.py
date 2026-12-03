@@ -33,9 +33,26 @@ DURATION = re.compile(r"\b(?:(?:trwajac\w*|trwa(?:c)?|potrwa|na|przez)\s+)?"
                       rf"(?P<value>{HOUR_COUNT}(?:\s+(?:i\s+)?{MINUTE_COUNT}|(?P<half> i pol))?"
                       rf"|(?P<only_minutes>{QUANTITY})\s+{MINUTE_UNIT}|kwadrans)\b")
 CLOCK_WORDS = r"(?:rano|wieczorem|po poludniu|w nocy)"
+DAY_END = "konca dnia"
+TITLE_CUE = r"(?:pod tytulem|o nazwie|ona z nazwie|ona z jej)"
+# Tylko przy rzeczowniku „wydarzenie” i pełnym terminie uznajemy zniekształcony początek za polecenie.
+EVENT_FRAGMENT = re.compile(r"^(?:(?:dwa domy|dobry|yyy+|prosze)\s+)?wydarzenie\b")
+END_PREFIX = r"(?:do konca dnia\s*,?\s*czyli\s+(?:do\s+)?|(?:do|dogodzi)\s+)(?:godziny\s+)?"
+FIELD_QUESTIONS = {"title": "Jak nazwać wydarzenie?", "start": "O której ma się zacząć wydarzenie?",
+                   "day": "Na jaki dzień je zaplanować?", "end": "Do której ma trwać wydarzenie?",
+                   "duration": "Jak długo ma trwać wydarzenie?"}
+
+
+class MissingField(ValueError):
+    def __init__(self, field, fields):
+        super().__init__(FIELD_QUESTIONS[field])
+        self.field = field
+        self.fields = fields
+
+
 SCAFFOLD = re.compile(r"\b(?:do (?:mojego )?kalendarza|w (?:moim )?kalendarzu|"
                       r"(?:mi )?(?:to|go|je)(?=\s+(?:do|w)\s+(?:(?:mojego|moim) )?kalendarz)|"
-                      r"(?:nowe? )?wydarzenie|(?:pod tytulem|o nazwie)|"
+                      rf"(?:nowe? )?wydarzenie|{TITLE_CUE}|"
                       r"(?:ktore |ktory |ktora )?(?:zacz[yn]\w*|rozpocz\w*|startuj\w*)"
                       r"(?: sie)?(?=\s*[,;.]?\s*(?:o|od)\b)|"
                       r"(?:czy )?(?:moglabys|mozesz)|prosze(?: cie)?|dla mnie)\b")
@@ -47,6 +64,17 @@ CONNECTORS = re.compile(r"^(?:(?:mi|prosze|to|ze|mam|na|w|we)\b[\s,]*)+", re.I)
 
 def key(text):
     return normal(text).replace("ł", "l")
+
+
+def inferred_command(text):
+    """Przyjmij skrót z rzeczownikiem, dniem i godziną. Pytanie lub zaprzeczenie ma osobną obsługę."""
+    words = key(text)
+    lead = EVENT_FRAGMENT.match(words)
+    if (lead and DAY.search(words) and re.search(r"\b(?:o|od) (?:godzin(?:ie|y) |\d|\w+ej\b)", words)
+            and not re.search(r"\b(?:nie|anuluj|usun|odwolaj|czy|kiedy|pomin|przenies)\b", words)
+            and "?" not in text):
+        return "Dodaj wydarzenie " + text[lead.end():].lstrip()
+    return text
 
 
 def wants_event(text):
@@ -150,13 +178,13 @@ def local_stamp(day, clock, zone):
     return stamp
 
 
-def interval(day, start, end_clock, duration, zone):
+def interval(day, start, end_clock, duration, zone, day_end=False):
     begin = local_stamp(day, start, zone)
-    if end_clock:
-        if end_clock == start:
+    if day_end or end_clock is not None:
+        if end_clock == start and not day_end:
             raise ValueError("Początek i koniec są o tej samej godzinie. Podaj czas trwania.")
-        end_day = day + timedelta(days=int(end_clock < start))
-        end = local_stamp(end_day, end_clock, zone)
+        end_day = day + timedelta(days=int(day_end or end_clock < start))
+        end = local_stamp(end_day, time.min if day_end else end_clock, zone)
         if duration and end.timestamp() - begin.timestamp() != 60 * duration_value(duration):
             raise ValueError("Czas trwania i godzina końca są różne. Który termin mam przyjąć?")
     else:
@@ -178,22 +206,50 @@ def event_parts(text, now, hours, extract=None):
         raise ValueError("Mogę dodać pojedyncze wydarzenie. Podaj dzień jednego terminu.")
     if re.search(r"(?<!\w)-\s*\d+(?:[.,]\d+)?\s*(?:godz|min)", plain):
         raise ValueError("Podaj dodatni czas trwania.")
-    prefix = (r"\b(?:(?P<pre>o|od|do|okolo)\s+(?:godzin(?:ie|y)\s+)?|"
+    prefix = (rf"\b(?:(?P<end_pre>{END_PREFIX})|(?P<pre>o|od|okolo)\s+(?:godzin(?:ie|y)\s+)?|"
               r"w\s+(?=poludnie\b)|(?=\d{1,2}:|wpol do |w pol do |pol do ))")
     clocks = list(re.finditer(prefix + rf"(?P<clock>{clock})" + r"\b(?![:.]\d)", plain))
+    midnight = one([m for m in re.finditer(r"\bdo konca dnia\b", plain)
+                    if not any(c.start() == m.start() for c in clocks)])
     durations = [m for m in DURATION.finditer(plain)
                  if not any(c.start() <= m.start("value") < c.end() for c in clocks)]
     duration = one(durations)
     day = one([m for m in DAY.finditer(plain) if not any(
         item.start() <= m.start("value") < item.end() for item in (*clocks, *durations))])
-    start = one([m for m in clocks if m["pre"] != "do"])
-    end = one([m for m in clocks if m["pre"] == "do"])
-    fields = {"day": day["value"] if day else "", "start": "", "end": "",
+    start = one([m for m in clocks if not m["end_pre"]])
+    end = one([m for m in clocks if m["end_pre"]])
+    if midnight and (end or re.match(r"\s*,?\s*czyli\b", plain[midnight.end():])):
+        raise ValueError("Podaj proszę jedną godzinę końca wydarzenia.")
+    fields = {"day": day["value"] if day else "", "start": "", "end": DAY_END if midnight else "",
               "duration": duration["value"] if duration else ""}
     for field, match in (("start", start), ("end", end)):
         if match:
             fields[field] = match["clock"]
-    spans = [m.span() for m in [day, *clocks, duration] if m]
+    spans = [m.span() for m in [day, *clocks, midnight, duration] if m]
+    # „okazji piwo” w logu następowało bezpośrednio po terminie, w miejscu „o nazwie”.
+    for _, stop in tuple(spans):
+        marker = re.match(r"\s+(?:okazji|okazje)\s+(?=\w)", plain[stop:])
+        if marker:
+            spans.append((stop, stop + marker.end()))
+    uncertain_start = False
+    if start:
+        # Gdy nazwa jest wyraźnie oznaczona, pojedynczy wtręt między początkiem a
+        # długością („od 22 ręce dwie godziny”) nie musi trafić do nazwy wydarzenia.
+        bounds = [m for m in (end, duration) if m and m.start() >= start.end()]
+        if bounds:
+            bound = min(bounds, key=lambda match: match.start())
+            gap = plain[start.end():bound.start()].strip(" ,.")
+            name_outside = re.search(TITLE_CUE, plain[:start.start()] + " " + plain[bound.end():])
+            named_after = re.match(r"\s+(?:okazji|okazje)\s+", plain[bound.end():])
+            if gap and (name_outside or named_after) and not DAY.search(gap):
+                fillers = {"az", "a", "i", "i az", "a trwa", "potrwa", "trwa", "yyy", "ee", "hmm"}
+                if bound is duration:
+                    fillers.add("rece")
+                uncertain_start = gap not in fillers
+                spans.append((start.end(), bound.start()))
+    clipped = re.search(r"\btrwajac\w*\s*[.,!?]*$", plain)
+    if clipped and not duration:
+        spans.append(clipped.span())
     spans.extend(m.span() for pattern in (ACTION, SCAFFOLD) for m in pattern.finditer(plain))
     wake = re.match(r"^(?:ewa|eva)[, ]+", plain)
     if wake:
@@ -207,7 +263,7 @@ def event_parts(text, now, hours, extract=None):
         title = title[prefix.end():].strip()
     title = title.strip(' .,!?:;„”"')
     remaining = title.translate(FOLD)
-    need_model = (not title or key(title) not in key(original) or not fields["day"] or not fields["start"]
+    need_model = (key(title) not in key(original)
                   or DURATION_CUE.search(remaining) or BOUND_CUE.search(remaining)
                   or DATE_CUE.search(remaining) or re.search(r"\b(?:za kwadrans|wpol do|za (?:piec|dziesiec|pietnascie))\b", remaining)
                   or re.search(r"\b(?:chce|chcial\w*|bedzie|odby\w*|nazw\w*|jako|zeby|ktore|start|koniec)\b", remaining))
@@ -233,18 +289,40 @@ def event_parts(text, now, hours, extract=None):
         if (DURATION_CUE.search(remaining) and not fields["duration"]
                 or BOUND_CUE.search(remaining) and not fields["end"]):
             raise ValueError("Powtórz proszę czas trwania albo godzinę końca wydarzenia.")
-    if not title or len(title) > 160 or not fields["day"] or not fields["start"]:
+    if uncertain_start:
+        fields["start"] = ""
+    if clipped and not fields["duration"]:
+        fields["duration_requested"] = True
+    return resolve_fields(dict(fields, title=title), now, hours)
+
+
+def resolve_fields(fields, now, hours):
+    required = ["day", "start", "title"]
+    if fields.get("duration_requested") and not fields["end"]:
+        required.append("duration")
+    for field in required:
+        if not fields[field]:
+            if fields["day"]:
+                try:
+                    fields["day"] = day_value(fields["day"], now.date()).isoformat()
+                except (ValueError, OverflowError):
+                    raise ValueError(HINT) from None
+            raise MissingField(field, fields)
+    title = fields["title"]
+    clock = clock_pattern(hours)
+    if len(title) > 160:
         raise ValueError(HINT)
     date_match = DAY.fullmatch(fields["day"])
     first = re.fullmatch(clock, fields["start"])
-    last = re.fullmatch(clock, fields["end"]) if fields["end"] else None
+    day_end = fields["end"] == DAY_END
+    last = re.fullmatch(clock, fields["end"]) if fields["end"] and not day_end else None
     dur = DURATION.fullmatch(fields["duration"]) if fields["duration"] else None
-    if not date_match or not first or (fields["end"] and not last) or (fields["duration"] and not dur):
+    if not date_match or not first or (fields["end"] and not day_end and not last) or (fields["duration"] and not dur):
         raise ValueError(HINT)
     try:
         event_day = day_value(date_match["value"], now.date())
         return (title, *interval(event_day, clock_value(first, hours), clock_value(last, hours) if last else None,
-                                 dur["value"] if dur else "", now.tzinfo))
+                                 dur["value"] if dur else "", now.tzinfo, day_end))
     except (ValueError, OverflowError, OSError) as exc:
         if isinstance(exc, ValueError) and str(exc).startswith(("Ta godzina", "Początek", "Czas trwania", "Podaj")):
             raise

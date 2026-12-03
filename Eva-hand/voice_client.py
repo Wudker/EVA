@@ -19,7 +19,7 @@ import wave
 from pathlib import Path
 
 from pi5_start import StartupError, start_services
-from wake_input import BLOCK, WakeError, capture_question, without_wake
+from wake_input import BLOCK, WakeError, capture_question, microphone, wait_for_question, without_wake
 from speech_output import (SpeechError, check_dependencies, speak, run_audio,
                            DEFAULT_PIPER_PYTHON, DEFAULT_PIPER_MODEL, DEFAULT_TTS_SERVER, tts_url)
 
@@ -86,33 +86,18 @@ def ask_brain(server: str, text: str, session: str, timeout: float) -> dict:
     return result
 
 
-def record_wav(destination: Path, device: str, seconds: int) -> None:
-    command = [
-        "arecord", "-q", "-D", device, "-t", "wav", "-f", "S16_LE",
-        "-r", str(RATE), "-c", "1", "-d", str(seconds), str(destination),
-    ]
+def record_wav(destination: Path, device: str, seconds: int) -> bool:
     try:
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    except OSError as exc:
-        raise ClientError(f"Nie można uruchomić arecord: {exc}") from exc
-    try:
-        try:
-            _, stderr = process.communicate(timeout=seconds + 10)
-        except subprocess.TimeoutExpired as exc:
-            raise ClientError("Nagrywanie przekroczyło limit czasu. Sprawdź urządzenie ALSA.") from exc
-        if process.returncode:
-            detail = (stderr or b"").decode("utf-8", errors="replace").strip()
-            raise ClientError(
-                f"Nagrywanie nie powiodło się: {detail or process.returncode}. "
-                "Sprawdź --list-devices i --device."
-            )
-    finally:
-        # Także Ctrl+C, timeout i wyjątek zwalniają urządzenie audio.
-        if process.poll() is None:
-            process.kill()
-        process.wait()
-        if process.stderr is not None:
-            process.stderr.close()
+        with microphone(device) as (audio, errors):
+            pcm, _ = wait_for_question(audio, errors, None, seconds, None)
+        if not pcm:
+            return False
+        with wave.open(str(destination), "wb") as target:
+            target.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+            target.writeframes(pcm)
+        return True
+    except (WakeError, OSError, wave.Error) as exc:
+        raise ClientError(f"Nagrywanie nie powiodło się: {exc}") from exc
 
 
 def transcribe_blocks(blocks, model, factory):
@@ -211,6 +196,9 @@ def handle_text(text: str, args) -> bool:
     print("Ty:", text, flush=True)
     if args.stt_only:
         return True
+    if args.text is None and text.casefold().strip(" .?!") in {"się", "yyy", "yy", "eee"}:
+        print("Usłyszałam tylko urywek. Powtórz proszę polecenie.", flush=True)
+        return False
     print("Czekam na odpowiedź Pi 5...", flush=True)
     start = time.monotonic()
     result = ask_brain(args.server, text, args.session, args.timeout)
@@ -251,7 +239,7 @@ def parse_args(argv=None):
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL,
                         help="katalog rozpakowanego modelu Vosk")
     parser.add_argument("--device", default="default", help="urządzenie ALSA, np. plughw:CARD=...,DEV=0")
-    parser.add_argument("--seconds", type=int, default=8, help="czas nagrania: 1–30 s (domyślnie 8)")
+    parser.add_argument("--seconds", type=int, default=30, help="maksymalny czas nagrania: 1–30 s (domyślnie 30)")
     parser.add_argument("--session", help="wznów wskazaną rozmowę (domyślnie nowa w trybie interaktywnym)")
     parser.add_argument("--timeout", type=float, default=390, help="limit oczekiwania na API w sekundach")
     parser.add_argument("--output-device", default="default", help="wyjście ALSA dla głośnika")
@@ -397,7 +385,7 @@ def main(argv=None) -> int:
 
         if args.wav is not None:
             return 0 if handle_text(recognize(args.wav.expanduser()), args) else 1
-        print(f"Nagrywanie: {args.seconds} s, urządzenie: {args.device}. "
+        print(f"Nagrywanie: koniec po 3 s ciszy, maks. {args.seconds} s, urządzenie: {args.device}. "
               f"Głośnik: {'włączony' if args.speak and not args.stt_only else 'wyłączony'}.")
         if args.wake_word and isolated:
             print("Tryb isolated zwalnia model po nagraniu. Dostępny jest Enter. Dla słowa Ewa wybierz --stt-mode persistent.")
@@ -411,6 +399,11 @@ def main(argv=None) -> int:
                 return 0
             pcm, by_voice = capture
             # arecord jest już zamknięty, także podczas odtwarzania odpowiedzi przez Piper.
+            if not pcm:
+                print("Nie rozpoznano mowy. Spróbuj ponownie.", flush=True)
+                if args.once:
+                    return 1
+                continue
             print("Rozpoznaję mowę...", flush=True)
             started = time.monotonic()
             text = transcribe_blocks((pcm[i:i + 4 * BLOCK] for i in range(0, len(pcm), 4 * BLOCK)),
@@ -437,8 +430,12 @@ def main(argv=None) -> int:
                 # Plik znika przed wywołaniem modelu na Pi 5.
                 with tempfile.TemporaryDirectory(prefix="eva-voice-") as temporary:
                     wav_path = Path(temporary) / "question.wav"
-                    print(f"Mów teraz — nagrywam przez {args.seconds} s...", flush=True)
-                    record_wav(wav_path, args.device, args.seconds)
+                    print("Mów teraz.", flush=True)
+                    if record_wav(wav_path, args.device, args.seconds) is False:
+                        print("Nie rozpoznano mowy. Spróbuj ponownie.", flush=True)
+                        if args.once:
+                            return 1
+                        continue
                     print("Rozpoznaję mowę...", flush=True)
                     recognition_started = time.monotonic()
                     text = recognize(wav_path)

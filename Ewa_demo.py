@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uruchom na Pi 3: python3 Ewa_demo.py. „Ewa” lub Enter nagrywa 8 s, q kończy rozmowę."""
+"""Uruchom na Pi 3: python3 Ewa_demo.py. „Ewa” lub Enter nagrywa do 3 s ciszy (maks. 30 s), q kończy rozmowę."""
 import os
 import sys
 from pathlib import Path
@@ -16,7 +16,7 @@ def main():
     options = sys.argv[1:]
     speech = [] if "--no-speak" in options or "--speak" in options else ["--speak"]
     args = [str(python), str(client), *speech, "--tts-engine", "piper-remote",
-            "--start-pi5", "--wake-word", "--stt-mode", "persistent", "--seconds", "8", "--no-tts-fallback", *options]
+            "--start-pi5", "--wake-word", "--stt-mode", "persistent", "--seconds", "30", "--no-tts-fallback", *options]
     try:
         os.execv(str(python), args)
     except OSError as exc:

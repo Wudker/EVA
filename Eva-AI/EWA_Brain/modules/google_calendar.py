@@ -11,7 +11,9 @@ import urllib.request
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from .calendar_draft import event_parts, key, wants_event
+from .calendar_draft import (DAY, DAY_END, DURATION, END_PREFIX, FIELD_QUESTIONS, MissingField,
+                             clock_pattern, day_value, event_parts, inferred_command, key,
+                             resolve_fields, wants_event)
 from .google_token import TOKEN_PATH, save_token
 from .light_commands import request_text
 
@@ -158,6 +160,19 @@ def calendar_hours():
 HOUR_NAMES = calendar_hours()
 
 
+def short_clock_reply(words):
+    """W kontekście pytania o godzinę Vosk zwraca też np. „osiemnasta” lub „osiemnasty”."""
+    irregular = {"drugiej": ("druga", "drugi"), "trzeciej": ("trzecia", "trzeci")}
+    for hour, label in enumerate(HOUR_NAMES):
+        parts = key(label).split()
+        for index, ending in enumerate(("a", "y")):
+            variant = " ".join(irregular[w][index] if w in irregular else w.removesuffix("ej") + ending
+                               for w in parts)
+            if variant == words:
+                return f"{hour:02d}:00"
+    return words
+
+
 def spoken_time(stamp):
     # Te same formy godzin służą rozpoznawaniu poleceń i wymowie przez Pipera.
     if stamp.hour == 0 and stamp.minute == 0:
@@ -186,6 +201,9 @@ class GoogleCalendar:
         self.now = now or (lambda: datetime.now(ZONE))
 
     def propose(self, text):
+        if re.match(r"^(?:(?:ewa|prosze) )?(?:olej|pomin|nie (?:dodaj|dodawaj|zapisuj)(?: prosze)?) (?:to )?wydarzenie\b", key(text)):
+            return {"text": "Pomijam to polecenie. Niczego nie zapisuję."}
+        text = inferred_command(text)
         if not wants_event(text):
             return None
         if not self.authorized:
@@ -193,9 +211,102 @@ class GoogleCalendar:
         now = self.now().astimezone(ZONE)
         try:
             title, begin, end = event_parts(text, now, HOUR_NAMES, self.extract)
+        except MissingField as exc:
+            return self.question(exc.field, exc.fields)
         except ValueError as exc:
             return {"text": str(exc)}
-        event = {"id": uuid.uuid4().hex, "summary": title, "colorId": event_color(title),
+        return self.preview(title, begin, end, now)
+
+    @staticmethod
+    def question(field, fields):
+        return {"text": FIELD_QUESTIONS[field], "draft": {"missing": field, "fields": fields}}
+
+    def follow_up(self, text, pending):
+        """Uzupełnij pole lub popraw koniec przed zapisem. Nowy temat wraca do routera."""
+        if not self.authorized:
+            return None
+        now = self.now().astimezone(ZONE)
+        words = key(text).strip(" .!?,")
+        event = pending.get("event")
+        if event:
+            begin = datetime.fromisoformat(event["start"]["dateTime"])
+            fields = {"title": event["summary"], "day": begin.date().isoformat(),
+                      "start": begin.strftime("%H:%M"), "end": "", "duration": ""}
+            missing = None
+        else:
+            fields = dict(pending["draft"]["fields"])
+            missing = pending["draft"]["missing"]
+        if fields["title"] and fields["day"]:
+            lead = re.match(r"(?:zatem |czyli )?" + re.escape(key(fields["title"])) + r"\s+", words)
+            if lead:
+                date = DAY.match(words, lead.end())
+                try:
+                    same_day = date and fields["day"] == day_value(date["value"], now.date()).isoformat()
+                except (ValueError, OverflowError):
+                    same_day = False
+                if same_day:
+                    stated = words[date.end():].strip()
+                    clock_reply = short_clock_reply(re.sub(r"^(?:o|od) ", "", stated))
+                    if event and clock_reply == fields["start"]:
+                        end = datetime.fromisoformat(event["end"]["dateTime"])
+                        return self.preview(fields["title"], begin, end, now, event)
+                    if missing == "start":
+                        words = clock_reply
+        clock = clock_pattern(HOUR_NAMES)
+        # Zmiana poprzedzona „tak, ale…” zawsze prowadzi do nowego odczytania propozycji.
+        lead = re.match(r"^(?:(?:tak|nie)(?:\s+[^,]{1,35}?)?\s*,?\s+ale\s+|(?:tak|nie)\s*,\s*|ale\s+)?"
+                        r"(?:(?:jednak|prosze)\s+)?(?:(?:ma trwac|niech trwa)\s+|"
+                        r"zmien (?:koniec|godzine konca) na\s+)?", words)
+        tail = words[lead.end():]
+        ending = re.fullmatch(END_PREFIX + rf"(?P<clock>{clock})", tail)
+        duration = DURATION.fullmatch(tail)
+        if tail == "do konca dnia":
+            fields.update(end=DAY_END, duration="")
+        elif ending:
+            fields.update(end=ending["clock"], duration="")
+        elif duration and (missing == "duration" or event):
+            fields.update(end="", duration=duration["value"])
+        elif missing in {"start", "end"}:
+            reply = re.sub(r"^(?:od|o|do) (?:godzin(?:ie|y) )?", "", tail)
+            match = re.fullmatch(rf"(?P<value>{clock})", short_clock_reply(reply))
+            if not match:
+                return None
+            fields[missing] = match["value"]
+        elif missing == "day" and DAY.fullmatch(tail):
+            try:
+                fields["day"] = day_value(DAY.fullmatch(tail)["value"], now.date()).isoformat()
+            except (ValueError, OverflowError):
+                return self.question(missing, fields)
+        elif missing == "title" and self.is_title_reply(text):
+            fields["title"] = re.sub(r"^(?:o nazwie|pod tytułem|tytuł to|nazwij je)\s+", "", text.strip(), flags=re.I)
+        elif event and (tail.startswith("do ") or re.search(r"\b(?:niech trwa|zmien koniec|ma trwac)\b", words)):
+            return self.question("end", fields)
+        else:
+            return None
+        # Jeśli zmieniono inne pole niż poprzednio brakujące, nadal o nie zapytaj.
+        if missing and not fields[missing] and not (missing == "duration" and fields["end"]):
+            return self.question(missing, fields)
+        try:
+            title, begin, end = resolve_fields(fields, now, HOUR_NAMES)
+        except MissingField as exc:
+            return self.question(exc.field, exc.fields)
+        except ValueError as exc:
+            return {"text": str(exc)}
+        return self.preview(title, begin, end, now, event)
+
+    @staticmethod
+    def is_title_reply(text):
+        words = key(text)
+        if re.match(r"^(?:o nazwie|pod tytulem|tytul to|nazwij je) ", words):
+            return True
+        return (len(text) <= 160 and "?" not in text and not re.search(
+            r"\b(?:czy|kiedy|jaka|jakie|gdzie|pogod\w*|kalendarz\w*|dodaj|usun|anuluj|zapal|zgas|wlacz|wylacz|"
+            r"sprawdz|pokaz|podaj|odczytaj|ile|tak|nie|potwierdzam|nowy temat|zmien temat|co mam|co jest|github)\b", words))
+
+    @staticmethod
+    def preview(title, begin, end, now, previous=None):
+        event = {"id": previous["id"] if previous else uuid.uuid4().hex, "summary": title,
+                 "colorId": previous["colorId"] if previous else event_color(title),
                  "start": {"dateTime": begin.isoformat()}, "end": {"dateTime": end.isoformat()}}
         offset = (begin.date() - now.date()).days
         day = {0: "dzisiaj", 1: "jutro", 2: "pojutrze"}.get(offset, begin.strftime("%d.%m.%Y"))

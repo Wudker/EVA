@@ -119,3 +119,97 @@ class CalendarVoiceTests(unittest.TestCase):
         result = self.brain.handle("Co mam na jutro w kalendarzu?")
         self.assertIn("07:00, Praca", result["text"])
         self.assertIn("O siódmej, Praca", result["speech_text"])
+
+    def test_december_transcripts_produce_confirmable_local_drafts(self):
+        self.now = datetime(2026, 12, 3, 18, tzinfo=ZONE)
+        self.brain.calendar.extract = Mock(side_effect=AssertionError("Lokalny parser"))
+        phrases = (
+            "dodaj proszę wydarzenie jutro od godziny osiemnastej do końca dnia ona z jej piwo",
+            "dodaj wydarzenie na jutro od godziny osiemnastej do końca dnia okazji piwo",
+            "dodaj wydarzenie na jutro o nazwie piwo od godziny osiemnastej do końca dnia",
+            "dwa domy wydarzenie na jutro o nazwie piwo od godziny osiemnastej trwającej sześć godzin",
+            "dodaj wydarzenie na jutro ona z nazwie piwo od godziny osiemnastej trwający sześć godzin",
+            "wydarzenie na jutro o nazwie piwo od 18:00 do końca dnia",
+        )
+        with patch.object(self.brain.calendar, "insert") as insert:
+            for phrase in phrases:
+                with self.subTest(phrase=phrase):
+                    self.brain.handle(phrase, "pi3")
+                    event = self.pending()[1]["event"]
+                    self.assertEqual(event["summary"], "piwo")
+                    self.assertEqual(event["start"]["dateTime"], "2026-12-04T18:00:00+01:00")
+                    self.assertEqual(event["end"]["dateTime"], "2026-12-05T00:00:00+01:00")
+            insert.assert_not_called()
+
+    def test_correction_is_read_back_before_one_write(self):
+        self.brain.handle("Dodaj Piwo jutro od 18 do końca dnia", "pi3")
+        old = self.pending()[1]["event"]
+        with patch.object(self.brain.calendar, "insert", return_value="Zapisano") as insert:
+            self.brain.handle("zatem piwo jutro osiemnasty", "pi3")
+            self.assertEqual(old, self.pending()[1]["event"])
+            self.brain.handle("tak płeć brutto wydarzenie ale niech trwa do końca dnia czyli dwudziestej trzeciej", "pi3")
+            new = self.pending()[1]["event"]
+            for field in ("summary", "id", "colorId", "start"):
+                self.assertEqual(new[field], old[field])
+            self.assertEqual(new["end"]["dateTime"], "2026-11-30T23:00:00+01:00")
+            insert.assert_not_called()
+            self.brain.handle("tak", "pi3")
+            insert.assert_called_once_with(new)
+            self.assertIsNone(self.pending())
+
+    def test_next_midnight_survives_dst_and_explicit_hour_wins(self):
+        for day in (datetime(2026, 3, 29, tzinfo=ZONE), datetime(2026, 10, 25, tzinfo=ZONE)):
+            self.now = day
+            event = self.brain.calendar.propose("Dodaj dyżur dzisiaj od 00:00 do końca dnia")["event"]
+            self.assertNotEqual(event["start"]["dateTime"][-6:], event["end"]["dateTime"][-6:])
+            self.assertIn("T00:00:00", event["end"]["dateTime"])
+        for phrase in ("do końca dnia, czyli do 23:00", "dogodzi dwudziestej trzeciej"):
+            event = self.brain.calendar.propose(f"Dodaj dyżur jutro od 18 {phrase}")["event"]
+            self.assertIn("T23:00:00", event["end"]["dateTime"])
+        self.assertNotIn("event", self.brain.calendar.propose("Dodaj dyżur jutro od 18 do końca dnia przez godzinę"))
+
+    def test_partial_draft_accepts_only_missing_details(self):
+        with patch.object(self.brain.calendar, "insert") as insert:
+            self.assertIn("nazwać", self.brain.handle("Dodaj wydarzenie jutro od 18 do końca dnia", "pi3")["text"])
+            self.assertIn("nazwać", self.brain.handle("tak", "pi3")["text"])
+            self.assertIsNone(self.pending("inna"))
+            self.brain.handle("Piwo z ekipą", "pi3")
+            event = self.pending()[1]["event"]
+            self.assertEqual(event["summary"], "Piwo z ekipą")
+            self.assertIn("2026-12-01T00:00", event["end"]["dateTime"])
+            self.brain.handle("dobry wydarzenie dzisiaj od godziny dwudziestej wierzyć dzieci do dwudziestej drugiej trzydzieści o nazwie ewa", "pi3")
+            self.assertEqual(self.pending()[1]["draft"]["missing"], "start")
+            self.brain.handle("dwudziesta pierwsza", "pi3")
+            event = self.pending()[1]["event"]
+            self.assertIn("T21:00", event["start"]["dateTime"])
+            self.assertIn("T22:30", event["end"]["dateTime"])
+            self.brain.handle("nie", "pi3")
+            insert.assert_not_called()
+
+    def test_cancellation_topic_switch_and_clipped_duration(self):
+        for cancel in ("olej wydarzenie na jutro", "nie dodaj proszę wydarzenie na jutro"):
+            self.brain.handle("Dodaj próbę jutro o 18", "pi3")
+            self.brain.handle(cancel, "pi3")
+            self.assertIsNone(self.pending())
+        self.assertIn("długo", self.brain.handle("Dodaj próbę jutro o 18 trwający", "pi3")["text"])
+        self.brain.handle("dwie godziny", "pi3")
+        self.assertIn("T20:00", self.pending()[1]["event"]["end"]["dateTime"])
+        self.brain.handle("Dodaj wydarzenie jutro od 18", "pi3")
+        self.brain.handle("jaka będzie jutro pogoda", "pi3")
+        self.assertIsNone(self.pending())
+
+    def test_title_after_duration_with_asr_fillers(self):
+        proposal = self.brain.calendar.propose(
+            "dodaj wydarzenie dzisiaj od godziny dwudziestej drugiej ręce dwie godziny okazję Młody Loki")
+        self.assertEqual(proposal["event"]["summary"], "Młody Loki")
+        self.assertIn("T00:00", proposal["event"]["end"]["dateTime"])
+
+    def test_incomplete_event_tracks_multiple_answers_across_midnight(self):
+        self.now = datetime(2026, 12, 3, 23, 59, tzinfo=ZONE)
+        self.brain.handle("Dodaj wydarzenie jutro o 18 trwające", "pi3")
+        self.now = datetime(2026, 12, 4, 0, 0, tzinfo=ZONE)
+        self.assertIn("długo", self.brain.handle("Piwo", "pi3")["text"])
+        self.brain.handle("do końca dnia", "pi3")
+        event = self.pending()[1]["event"]
+        self.assertIn("2026-12-04T18:00", event["start"]["dateTime"])
+        self.assertIn("2026-12-05T00:00", event["end"]["dateTime"])

@@ -154,27 +154,28 @@ class AudioTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_record_failure_includes_alsa_error_and_reaps_process(self):
-        process = Mock(returncode=1)
-        process.communicate.return_value = (None, b"Unknown PCM test")
-        process.poll.return_value = 1
-        with patch.object(client.subprocess, "Popen", return_value=process):
+        import wake_input
+        spawn = subprocess.Popen
+        def failing_mic(*args, **kwargs):
+            return spawn([sys.executable, "-c", "import sys; sys.stderr.write('Unknown PCM test')"], **kwargs)
+        with patch.object(wake_input.subprocess, "Popen", side_effect=failing_mic):
             with self.assertRaisesRegex(client.ClientError, "Unknown PCM"):
-                client.record_wav(self.wav, "test", 1)
-        process.wait.assert_called_once()
-        process.stderr.close.assert_called_once()
+                client.record_wav(self.wav, "test", 30)
 
     def test_record_timeout_and_interrupt_release_device(self):
-        for error in (subprocess.TimeoutExpired("arecord", 11), KeyboardInterrupt()):
+        import wake_input
+        for error in (wake_input.WakeError("Brak próbek"), KeyboardInterrupt()):
             process = Mock()
-            process.communicate.side_effect = error
             process.poll.return_value = None
+            process.wait.side_effect = [subprocess.TimeoutExpired("arecord", 1), 0]
             expected = KeyboardInterrupt if isinstance(error, KeyboardInterrupt) else client.ClientError
-            with self.subTest(error=type(error).__name__), patch.object(client.subprocess, "Popen", return_value=process):
+            with self.subTest(error=type(error).__name__), patch.object(wake_input.subprocess, "Popen", return_value=process), \
+                 patch.object(client, "wait_for_question", side_effect=error):
                 with self.assertRaises(expected):
-                    client.record_wav(self.wav, "default", 1)
+                    client.record_wav(self.wav, "default", 30)
+            process.terminate.assert_called_once()
             process.kill.assert_called_once()
-            process.wait.assert_called_once()
-            process.stderr.close.assert_called_once()
+            process.stdout.close.assert_called_once()
 
     def test_no_recording_survives_before_http_request(self):
         recordings = []

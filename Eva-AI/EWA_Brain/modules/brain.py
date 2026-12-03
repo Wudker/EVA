@@ -405,16 +405,23 @@ class Brain:
                 save_turn(db, session_id, text, reply, end_topic=True)
                 return {"source": "calendar", "type": kind, "text": reply, "session_id": session_id, "memory": "none"}
             proposal = self.calendar.propose(text)
+            calendar_state = pending[1] if pending and pending[0] == "clarification" else {}
+            if (proposal is None and calendar_state.get("tool") in {"calendar_insert", "calendar_draft"}
+                    and short not in YES | NO and calendar_state.get("expires", 0) >= time.time()):
+                proposal = self.calendar.follow_up(text, calendar_state)
             if proposal is not None:
                 clear_pending(db, session_id)
                 self.light_context.pop(session_id, None)
                 save_turn(db, session_id, "Polecenie kalendarza.", "Prośba o dodanie wydarzenia.", end_topic=True)
                 if "event" in proposal:
                     set_pending(db, session_id, "clarification", {"tool": "calendar_insert", "event": proposal["event"], "expires": time.time() + 90})
+                elif "draft" in proposal:
+                    set_pending(db, session_id, "clarification", {"tool": "calendar_draft", "draft": proposal["draft"],
+                                                                  "question": proposal["text"], "expires": time.time() + 90})
                 reply = {k: proposal[k] for k in ("text", "speech_text") if k in proposal}
                 return {**reply, "source": "calendar", "type": "clarify", "session_id": session_id, "memory": "none"}
-            if pending and pending[0] == "clarification" and pending[1].get("tool") in {"calendar_insert", "calendar_read"}:
-                payload = pending[1]
+            if calendar_state.get("tool") in {"calendar_insert", "calendar_read", "calendar_draft"}:
+                payload = calendar_state
                 clear_pending(db, session_id)
                 if short in YES or short in NO:
                     reading = payload["tool"] == "calendar_read"
@@ -422,6 +429,10 @@ class Brain:
                         message = "Pomijam odczyt kalendarza." if reading else "Anulowałam zapis."
                     elif time.time() > payload["expires"]:
                         message = "Potwierdzenie wygasło. Powtórz proszę polecenie."
+                    elif payload["tool"] == "calendar_draft":
+                        set_pending(db, session_id, "clarification", payload)
+                        return {"source": "calendar", "type": "clarify", "text": payload["question"],
+                                "session_id": session_id, "memory": "none"}
                     elif reading:
                         return {**self.calendar.answer(payload["day"]), "session_id": session_id, "memory": "none"}
                     else:

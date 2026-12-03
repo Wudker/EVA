@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from array import array
 from collections import deque
 from contextlib import contextmanager
 
@@ -78,22 +79,74 @@ def microphone(device):
             process.stdout.close()
 
 
+def pcm_power(block):
+    """Średnia moc zmiennej części PCM16LE. Stały offset mikrofonu nie jest mową."""
+    samples = array("h", block[:len(block) // 2 * 2])
+    if not samples:
+        return 0
+    if sys.byteorder != "little":
+        samples.byteswap()
+    mean = sum(samples) / len(samples)
+    return sum(v * v for v in samples) / len(samples) - mean * mean
+
+
+class QuestionAudio:
+    """Liczy ciszę w kolejnych ramkach PCM, niezależnie od granic odczytu ALSA."""
+    def __init__(self, seconds, background=()):
+        # Cichsza ćwiartka próbek sprzed „Ewa” pozwala pominąć samo słowo wybudzające.
+        floor = sorted(background)[len(background) // 4] if len(background) >= 8 else 0
+        self.threshold = max(120 ** 2, min(floor * 4, 800 ** 2))
+        self.reason = "limit czasu"
+        self.data = bytearray()
+        self.limit = seconds * RATE * 2
+        self.frame = max(1, RATE // 50) * 2  # 20 ms
+        self.checked = 0
+        self.last_sound = 0
+        self.deadline = time.monotonic() + seconds
+
+    def feed(self, block):
+        self.data.extend(block[:self.limit - len(self.data)])
+        while self.checked + self.frame <= len(self.data):
+            frame = self.data[self.checked:self.checked + self.frame]
+            self.checked += self.frame
+            if pcm_power(frame) >= self.threshold:
+                self.last_sound = self.checked
+            if self.checked - self.last_sound >= 3 * RATE * 2:
+                # Vosk potrzebuje końcówki słowa, ale nie całych trzech sekund ciszy.
+                self.reason = "3 s ciszy"
+                tail_bytes = (RATE // 4) * 2
+                keep = self.last_sound + tail_bytes if self.last_sound else 0
+                del self.data[keep:]
+                return True
+        return len(self.data) >= self.limit
+
+    def result(self):
+        return bytes(self.data[:len(self.data) // 2 * 2])
+
+
 def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print):
-    """Zwraca (PCM, czy wybudzone głosem) albo None po q/EOF. select działa na Pi OS."""
+    """Bez detektora nagrywa od razu (Enter w trybie ręcznym)."""
     fd = audio.fileno()
-    command = None
+    background = deque(maxlen=32)
+    inputs = [fd] if keyboard is None else [fd, keyboard]
+    command = QuestionAudio(seconds) if detector is None else None
     by_voice = False
-    size = seconds * RATE * 2
     last_audio = time.monotonic()
-    while command is None or len(command) < size:
-        ready, _, _ = select.select([fd, keyboard], [], [], 1)
+    while True:
+        timeout = 1
+        if command is not None:
+            remaining = command.deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            timeout = min(timeout, remaining)
+        ready, _, _ = select.select(inputs, [], [], timeout)
         if keyboard in ready:
             line = keyboard.readline()
             if not line or line.strip().lower() in QUIT:
                 return None
             if command is None and not line.strip():
-                command = bytearray()
-                announce(f"Mów teraz — nagrywam przez {seconds} s.", flush=True)
+                command = QuestionAudio(seconds, background)
+                announce("Mów teraz.", flush=True)
             elif command is None:
                 announce("Naciśnij Enter albo powiedz „Ewa”.", flush=True)
         if fd not in ready:
@@ -106,17 +159,22 @@ def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print
             detail = errors.read(1024).decode(errors="replace").strip()
             raise WakeError("Strumień ALSA został zamknięty. " + detail)
         last_audio = time.monotonic()
-        if command is not None:
-            command.extend(block)
-        else:
+        if command is None:
             try:
                 tail = detector.feed(block)
             except Exception as exc:
                 raise WakeError(f"Detektor Vosk przerwał nasłuch: {exc}") from exc
-            if tail is not None:
-                command, by_voice = bytearray(tail), True
-                announce(f"Słucham — nagrywam przez {seconds} s.", flush=True)
-    return bytes(command[:size]), by_voice
+            if tail is None:
+                background.append(pcm_power(block))
+                continue
+            command, by_voice = QuestionAudio(seconds, background), True
+            block = tail
+            announce("Słucham.", flush=True)
+        if command.feed(block):
+            break
+    length = command.checked / (RATE * 2)
+    announce(f"[nagranie: {length:.1f} s, koniec: {command.reason}]", flush=True)
+    return command.result(), by_voice
 
 
 def capture_question(device, seconds, model, factory):
