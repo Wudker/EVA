@@ -11,14 +11,14 @@ __pycache__/
 **/memory/.projects-*.tmp
 
 # Prywatne dane
-.env
-.env.*
-*.key
-credentials.json
-token.json
+**/.env
+**/.env.*
+**/*.key
+**/credentials.json
+**/token.json
 
 # Dotychczasowy katalog prywatny
-/Priv/
+software/Priv/
 
 # Lokalna konfiguracja audio i prywatne kopie E.W.A.
 **/audio.local.json
@@ -28,3 +28,5 @@ token.json
 **/ewa-backups/
 ewa-state-*.tar.gz
 
+/Hardware/OldVersions
+/Hardware/Parts/OldVersions
