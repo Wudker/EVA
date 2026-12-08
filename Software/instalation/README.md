@@ -1,5 +1,7 @@
 # Instalacja i odbudowa E.W.A.
 
+Pełną procedurę dla Pi 3 A+ i Pi 5 opisuje [Recovery](RECOVERY.md). Poniższe polecenia służą do osobnej instalacji komponentów.
+
 Folder ma nazwę `instalation`, zgodnie z ustaleniem. Skrypty uruchamiaj
 zwykłym kontem przez `bash`, bez `sudo` przed nazwą skryptu. O uprawnienia
 sudo poproszą tylko operacje systemowe. Repo powinno być w ścieżce bez spacji.
@@ -8,16 +10,16 @@ sudo poproszą tylko operacje systemowe. Repo powinno być w ścieżce bez spacj
 
 | Sytuacja | Polecenie z głównego katalogu EVA |
 | --- | --- |
-| Działająca Pi3, dodanie głośnika | `bash instalation/install_pi3.sh --tts-only` |
-| Pi3, instalacja pakietów, Vosk i TTS | `bash instalation/install_pi3.sh` |
-| Pi3 z modelem Vosk w innym miejscu | `bash instalation/install_pi3.sh --skip-model` (potem `--model ŚCIEŻKA` w kliencie) |
-| Pi5 z działającym USB | `bash instalation/install_pi5.sh` |
-| Pi5, odbudowa wraz z profilem USB | `bash instalation/install_pi5.sh --usb-interface usb0` |
-| Sam istniejący interfejs USB Pi5 | `bash instalation/configure_usb.sh --role pi5 --interface usb0` |
-| Sam istniejący interfejs USB Pi3 | `bash instalation/configure_usb.sh --role pi3 --interface usb0` |
+| Działająca Pi3, dodanie głośnika | `bash Software/instalation/install_pi3.sh --tts-only` |
+| Pi3, instalacja pakietów, Vosk i TTS | `bash Software/instalation/install_pi3.sh` |
+| Pi3 z modelem Vosk w innym miejscu | `bash Software/instalation/install_pi3.sh --skip-model` (potem `--model ŚCIEŻKA` w kliencie) |
+| Pi5 z działającym USB | `bash Software/instalation/install_pi5.sh` |
+| Pi5, odbudowa wraz z profilem USB | `bash Software/instalation/install_pi5.sh --usb-interface usb0` |
+| Sam istniejący interfejs USB Pi5 | `bash Software/instalation/configure_usb.sh --role pi5 --interface usb0` |
+| Sam istniejący interfejs USB Pi3 | `bash Software/instalation/configure_usb.sh --role pi3 --interface usb0` |
 | Sprawdzenie planu bez zmian | Dodaj `--dry-run` do instalatora lub `configure_usb.sh` |
-| Kopia pamięci Pi5 | `bash instalation/backup_pi5.sh` |
-| Przywrócenie kopii Pi5 | `bash instalation/restore_pi5.sh /pełna/ścieżka/ewa-state-....tar.gz` |
+| Kopia pamięci Pi5 | `bash Software/instalation/backup_pi5.sh` |
+| Przywrócenie kopii Pi5 | `bash Software/instalation/restore_pi5.sh /pełna/ścieżka/ewa-state-....tar.gz` |
 
 Instalatory nie restartują całego systemu. `install_pi5.sh` restartuje
 Ollamę i usługę `ewa-brain`, więc uruchamiaj go po zakończeniu rozmowy.
@@ -41,9 +43,9 @@ ip -br link
 4. Jeśli interfejs nazywa się `usb0`:
 
 ```bash
-bash instalation/install_pi5.sh --usb-interface usb0 --dry-run
-bash instalation/install_pi5.sh --usb-interface usb0
-python3 instalation/doctor.py --role pi5 --chat
+bash Software/instalation/install_pi5.sh --usb-interface usb0 --dry-run
+bash Software/instalation/install_pi5.sh --usb-interface usb0
+python3 Software/instalation/doctor.py --role pi5 --chat
 ```
 
 Instalator wymaga architektury `arm64` i Pythona >= 3.10. Tworzy usługę
@@ -56,7 +58,7 @@ Skrypt nie jest narzędziem do przełączania modelu już działającej E.W.A.
 Systemowe pliki usługi/ustawień Ollamy są generowane na nowo; poprzednie
 różniące się wersje otrzymują kopię `.bak.DATA` obok oryginału. Niestandardowe
 ustawienia systemd wymagają sprawdzenia po instalacji. Dane projektu i historia
-nie są kasowane. Domyślne ścieżki pamięci to `Eva-AI/EWA_Brain/memory/`.
+nie są kasowane. Domyślne ścieżki pamięci to `Software/Eva-AI/EWA_Brain/memory/`.
 
 Po instalacji przetestuj restart:
 
@@ -81,11 +83,9 @@ adresy Pi5 `10.77.77.1/24`, Pi3 `10.77.77.2/24`, bez trasy domyślnej przez USB.
 Przy istniejącym profilu innego interfejsu lub zduplikowanej nazwie zatrzymuje się.
 Konfigurację wykonuj przez Wi-Fi. Nie zgaduj interfejsu, jeśli `usb0` nie występuje.
 
-Nie automatyzowano przygotowania nowej karty SD, wyboru Wi-Fi/hasła, sterownika
-ReSpeakera ani utworzenia urządzenia USB gadget na świeżej Pi3. Te elementy
-zależą od rzeczywistego sprzętu, wersji systemu i sterownika. Twój działający
-gadget i audio na Pi3 pozostają punktem wyjścia. `install_pi3.sh` instaluje
-aplikację i zależności, a nie cały obraz systemu.
+Pełny instalator recovery przygotowuje dodatkowo gadget na Pi 3 A+, audio,
+broker, awaryjne Wi-Fi i prywatną kopię stanu obu malin. Skrypty komponentów
+z tabeli powyżej można nadal uruchamiać niezależnie.
 
 ## Kopia i przywracanie
 
@@ -93,7 +93,7 @@ Zamknij klienta głosowego i ewentualny `server.py` uruchomiony ręcznie.
 Wrappery zarządzają usługą systemd `ewa-brain`; nie zatrzymują dowolnych procesów.
 
 ```bash
-bash instalation/backup_pi5.sh
+bash Software/instalation/backup_pi5.sh
 ```
 
 Kopia w `~/ewa-backups/ewa-state-DATA-LOSOWE.tar.gz` obejmuje, jeśli istnieją:
@@ -106,14 +106,14 @@ Kopia w `~/ewa-backups/ewa-state-DATA-LOSOWE.tar.gz` obejmuje, jeśli istnieją:
 Obejmuje standardowy katalog pamięci w repo, nie niestandardowe `EVA_DB_PATH`
 lub `EVA_PROJECTS_PATH`. Nie jest obrazem SD. Nie zawiera wag modeli, Vosk,
 konfiguracji Wi-Fi/ALSA/gadgetu, poświadczeń brokera ani lokalnych ustawień Pi3.
-Na Pi3 osobno zachowaj `Eva-hand/audio.local.json`, jeśli go utworzyłeś.
+Na Pi3 osobno zachowaj `Software/Eva-hand/audio.local.json`, jeśli go utworzyłeś.
 Limit pojedynczego pliku wynosi 64 MiB, a całej kopii 128 MiB; większa historia
 wymaga rozszerzenia limitu albo osobnej kopii bazy.
 
 Na odbudowanej Pi5, po instalacji aplikacji:
 
 ```bash
-bash instalation/restore_pi5.sh /pełna/ścieżka/ewa-state-....tar.gz
+bash Software/instalation/restore_pi5.sh /pełna/ścieżka/ewa-state-....tar.gz
 ```
 
 Skrypt weryfikuje kopię przed zmianami, zatrzymuje działającą usługę, zapisuje
@@ -125,9 +125,9 @@ Jeśli przywrócony Modelfile zawiera właściwą wcześniejszą personalizację
 odtwórz z niego model, a potem sprawdź API:
 
 ```bash
-ollama create ewa -f Eva-AI/EWA_Brain/config/Modelfile
+ollama create ewa -f Software/Eva-AI/EWA_Brain/config/Modelfile
 sudo systemctl restart ewa-brain
-python3 instalation/doctor.py --role pi5 --chat
+python3 Software/instalation/doctor.py --role pi5 --chat
 ```
 
 Model bazowy wskazany w `FROM` musi być dostępny; dla zwykłej nazwy można użyć
@@ -141,9 +141,9 @@ jeśli lokalny Modelfile był nieaktualny albo brak źródłowych wag.
 Z katalogu repo:
 
 ```bash
-python3 -m unittest discover -s Eva-hand/tests -v
-python3 -m unittest discover -s instalation/tests -v
-cd Eva-AI/EWA_Brain
+python3 -m unittest discover -s Software/Eva-hand/tests -v
+python3 -m unittest discover -s Software/instalation/tests -v
+cd Software/Eva-AI/EWA_Brain
 python3 -m unittest discover -s tests -v
 ```
 

@@ -6,7 +6,7 @@ while (( $# )); do
         --tts-only) tts_only=1; shift ;;
         --skip-model) skip_model=1; shift ;;
         --dry-run) EWA_DRY_RUN=1; shift ;;
-        --help) echo 'bash instalation/install_pi3.sh [--tts-only | --skip-model] [--dry-run]'; exit 0 ;;
+        --help) echo 'bash Software/instalation/install_pi3.sh [--tts-only | --skip-model] [--dry-run]'; exit 0 ;;
         *) die "Nieznany argument: $1" ;;
     esac
 done
@@ -20,5 +20,5 @@ else
     run bash "$EWA_REPO_DIR/Eva-hand/setup_pi3.sh" "${extra[@]}"
 fi
 check_python
-echo 'Gotowe. Test: python3 Eva-hand/voice_client.py --tts-test'
-echo 'Sterownik ReSpeakera, mikser ALSA i konfiguracja gadgetu USB wymagają osobnego sprawdzenia.'
+echo 'Gotowe. Test: python3 Software/Eva-hand/voice_client.py --tts-test'
+echo 'Pełna instalacja ReSpeakera, MQTT, USB i Wi-Fi: bash Software/instalation/recovery.sh pi3'

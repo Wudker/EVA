@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -38,6 +39,28 @@ def safe_destination(brain: Path, relative: str) -> Path:
     if not path.resolve().is_relative_to(brain.resolve()):
         raise ValueError("Ścieżka wychodzi poza katalog EWA_Brain.")
     return path
+
+
+def portable_model(export: bytes) -> bytes | None:
+    """Replace a local Ollama blob path with an installed base tag with the exact same blob."""
+    match = re.search(rb"(?im)^FROM[ \t]+([^\r\n]+)", export)
+    if not match:
+        return None
+    source = match.group(1).strip()
+    if not source.startswith(b"/"):
+        return export if re.fullmatch(rb"[A-Za-z0-9][A-Za-z0-9_./:-]*", source) else None
+    if not re.fullmatch(rb"sha256[-:][0-9a-f]{64}", source.split(b"/")[-1]):
+        return None
+    listing = subprocess.run(["ollama", "list"], capture_output=True, check=True, timeout=15)
+    for line in listing.stdout.splitlines()[1:]:
+        tag = line.split()[0] if line.split() else b""
+        if tag.split(b":")[0] == b"ewa" or not re.fullmatch(rb"[A-Za-z0-9_][A-Za-z0-9_./:-]*", tag):
+            continue
+        base = subprocess.run(["ollama", "show", tag.decode(), "--modelfile"], capture_output=True, timeout=15)
+        origin = re.search(rb"(?im)^FROM[ \t]+([^\r\n]+)", base.stdout)
+        if base.returncode == 0 and origin and origin.group(1).strip() == source:
+            return export[:match.start(1)] + tag + export[match.end(1):]
+    return None
 
 
 def backup(repo: Path, output_dir: Path, export_model: bool = True) -> Path:
@@ -74,6 +97,10 @@ def backup(repo: Path, output_dir: Path, export_model: bool = True) -> Path:
                                     capture_output=True, timeout=15, check=True)
             if len(result.stdout) <= MAX_FILE:
                 payload[EXPORT] = result.stdout
+                if "config/Modelfile" not in payload:
+                    portable = portable_model(result.stdout)
+                    if portable:
+                        payload["config/Modelfile"] = portable
         except (OSError, subprocess.SubprocessError):
             pass
     if not any(name in payload for name in STATE_FILES):

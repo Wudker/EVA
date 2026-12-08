@@ -141,7 +141,7 @@ class WakeTests(unittest.TestCase):
 
 class LauncherTests(unittest.TestCase):
     def test_demo_defaults_allow_silent_text_or_enter_only(self):
-        path = voice_client.ROOT.parent / "Ewa_demo.py"
+        path = voice_client.ROOT.parents[1] / "Ewa_demo.py"
         spec = importlib.util.spec_from_file_location("ewa_demo_launcher_test", path)
         launcher = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(launcher)
@@ -150,6 +150,7 @@ class LauncherTests(unittest.TestCase):
             with (self.subTest(extra=extra), patch.object(sys, "argv", [str(path), *extra]),
                   patch.object(Path, "is_file", return_value=True), patch.object(launcher.os, "execv") as run):
                 launcher.main()
+                self.assertEqual(Path(run.call_args.args[1][1]), voice_client.ROOT / "voice_client.py")
                 args = voice_client.parse_args(run.call_args.args[1][2:])
                 self.assertEqual((args.speak, args.wake_word), (speak, wake_enabled))
                 self.assertTrue(args.start_pi5)

@@ -23,7 +23,12 @@ if (( ! EWA_DRY_RUN )); then
         die "Port 8001 jest już zajęty. Zakończ ręcznie uruchomiony serwer Pipera (Ctrl+C w jego terminalu) albo podaj jego EWA_TTS_UNIT."
     fi
 fi
-if ! systemctl cat "$tts_unit" >/dev/null 2>&1; then
+old_server="$(dirname -- "$EWA_REPO_DIR")/Eva-AI/EWA_TTS/server.py"
+old_tts=0
+if [[ "$tts_unit" == ewa-tts.service ]] && systemctl cat "$tts_unit" 2>/dev/null | grep -F -- "$old_server" >/dev/null; then
+    old_tts=1
+fi
+if (( old_tts )) || ! systemctl cat "$tts_unit" >/dev/null 2>&1; then
     [[ "$tts_unit" == ewa-tts.service ]] || die "Nie znaleziono $tts_unit."
     if (( ! EWA_DRY_RUN )); then
         [[ -x "$tts_python" && -r "$tts_model" && -r "$tts_model.json" ]] || die 'Brak działającego Pipera/Gosi w ~/ewa-tts. Sprawdź instalację poprzedniego etapu.'
@@ -70,6 +75,7 @@ DynamicUser=yes
 NoNewPrivileges=true
 EOF
 run sudo systemctl daemon-reload
+if (( old_tts )); then run sudo systemctl try-restart "$tts_unit"; fi
 run sudo systemctl enable --now ewa-start.socket
 # Jednorazowo wczytaj kod z tego etapu. Codzienny start nie restartuje gotowych usług.
 run sudo systemctl restart ewa-brain.service

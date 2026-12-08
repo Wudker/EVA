@@ -67,7 +67,7 @@ def main(argv=None):
     save_private(folder / "mqtt.local.json", json.dumps(config, ensure_ascii=False, indent=2) + "\n")
     print("Zapisano lokalną konfigurację MQTT i klucz HTTP. Nie wysłano żadnej komendy do LED-ów.")
     print("Na Pi 5: sudo systemctl restart ewa-brain")
-    print("Na Pi 3 skopiuj config/api.key do Eva-hand/api.key zgodnie ze START_ETAP7_MQTT.md.")
+    print("Na Pi 5 porównaj klucz z Software/Eva-hand/api.key na Pi 3 zgodnie z Software/instalation/RECOVERY.md.")
     return 0
 
 

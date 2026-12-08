@@ -28,5 +28,12 @@ software/Priv/
 **/ewa-backups/
 ewa-state-*.tar.gz
 
+
+# Prywatne kopie recovery
+ewa-recovery-*.gpg
+**/.pair-*
+
+
+#Hardware
 /Hardware/OldVersions
 /Hardware/Parts/OldVersions

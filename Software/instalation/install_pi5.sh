@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
-usb_interface=""; base_model=qwen2.5:3b
+defer_health=0; usb_interface=""; base_model=qwen2.5:3b
 while (( $# )); do
     case "$1" in
+        --defer-health) defer_health=1; shift ;;
         --usb-interface) [[ $# -ge 2 ]] || die 'Brakuje nazwy interfejsu'; usb_interface="$2"; shift 2 ;;
         --base-model) [[ $# -ge 2 ]] || die 'Brakuje modelu bazowego'; base_model="$2"; shift 2 ;;
         --dry-run) EWA_DRY_RUN=1; shift ;;
-        --help) echo 'bash instalation/install_pi5.sh [--usb-interface usb0] [--base-model qwen2.5:3b] [--dry-run]'; exit 0 ;;
+        --help) echo 'bash instalation/install_pi5.sh [--usb-interface usb0] [--base-model qwen2.5:3b] [--defer-health] [--dry-run]'; exit 0 ;;
         *) die "Nieznany argument: $1" ;;
     esac
 done
@@ -18,7 +19,7 @@ if (( ! EWA_DRY_RUN )); then
     [[ "$(dpkg --print-architecture)" == arm64 ]] || die 'Pi 5 wymaga 64-bitowego systemu arm64.'
 fi
 run sudo apt-get update
-run sudo apt-get install -y python3 curl ca-certificates zstd git
+run sudo apt-get install -y python3 python3-paho-mqtt curl ca-certificates zstd git
 check_python
 if [[ -n "$usb_interface" ]]; then
     extra=(); (( ! EWA_DRY_RUN )) || extra+=(--dry-run)
@@ -104,7 +105,7 @@ EOF
 run sudo systemctl daemon-reload
 run sudo systemctl enable ewa-brain
 run sudo systemctl restart ewa-brain
-if (( ! EWA_DRY_RUN )); then
+if (( ! EWA_DRY_RUN && ! defer_health )); then
     ready=0
     for attempt in {1..15}; do
         if curl --noproxy '*' -fsS --max-time 5 http://10.77.77.1:8000/health; then ready=1; break; fi

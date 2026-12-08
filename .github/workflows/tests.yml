@@ -20,11 +20,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile application
-        run: python -m compileall -q Eva-AI Eva-hand instalation
+        run: python -m compileall -q Ewa_demo.py Software
       - name: Brain and API
-        working-directory: Eva-AI/EWA_Brain
+        working-directory: Software/Eva-AI/EWA_Brain
         run: python -m unittest discover -s tests -v
       - name: Voice client
-        run: python -m unittest discover -s Eva-hand/tests -v
+        run: python -m unittest discover -s Software/Eva-hand/tests -v
       - name: Installation and backups
-        run: python -m unittest discover -s instalation/tests -v
+        run: python -m unittest discover -s Software/instalation/tests -v
