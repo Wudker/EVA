@@ -1,0 +1,21 @@
+# EWA 2.1 Wireless Panel
+[Unit]
+Description=E.W.A. SmartRoom - panel przez domowe Wi-Fi
+After=nodered.service
+Requires=ewa-panel-lan.socket
+After=ewa-panel-lan.socket
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/ewa-panel-lan.conf
+ExecStart=/usr/bin/node /usr/local/lib/ewa-panel-lan/panel.cjs ${EWA_ALLOW}
+DynamicUser=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStopSec=5

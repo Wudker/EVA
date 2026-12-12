@@ -1,0 +1,12 @@
+# EWA 2.1 Wireless Panel
+[Unit]
+Description=E.W.A. SmartRoom - gniazdo na domowym Wi-Fi
+
+[Socket]
+ListenStream=192.168.0.34:1880
+BindToDevice=wlan0
+FreeBind=yes
+Backlog=32
+
+[Install]
+WantedBy=sockets.target
