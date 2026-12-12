@@ -37,3 +37,6 @@ ewa-recovery-*.gpg
 #Hardware
 /Hardware/OldVersions
 /Hardware/Parts/OldVersions
+
+# Lokalne rozszerzenia E.W.A. 2.1
+**/mqtt_extra.local.json

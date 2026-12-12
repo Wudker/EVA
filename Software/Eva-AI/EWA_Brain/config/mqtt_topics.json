@@ -10,7 +10,11 @@
         "status sterownika",
         "stan sterownika LED",
         "dostępność sterownika LED",
-        "sterownik oświetlenia"
+        "sterownik oświetlenia",
+        "sterownik",
+        "kontroler LED",
+        "status kontrolera",
+        "sterownik pasków"
       ],
       "state": "smartroom/workshop/led_controller/availability",
       "values": {
@@ -27,7 +31,8 @@
       "state": "smartroom/workshop/led_bed/state",
       "set": "smartroom/workshop/led_bed/set",
       "online": "controller",
-      "light_target": "bed"
+      "light_target": "bed",
+      "light_role": "power"
     },
     "bed_brightness": {
       "name": "Jasność przy łóżku",
@@ -38,7 +43,8 @@
       "state": "smartroom/workshop/led_bed/brightness/state",
       "set": "smartroom/workshop/led_bed/brightness/set",
       "online": "controller",
-      "light_target": "bed"
+      "light_target": "bed",
+      "light_role": "brightness"
     },
     "shelf_power": {
       "name": "LED-y na półce",
@@ -49,7 +55,8 @@
       "state": "smartroom/workshop/led_shelf/state",
       "set": "smartroom/workshop/led_shelf/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "light_role": "power"
     },
     "shelf_brightness": {
       "name": "Jasność na półce",
@@ -60,7 +67,8 @@
       "state": "smartroom/workshop/led_shelf/brightness/state",
       "set": "smartroom/workshop/led_shelf/brightness/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "light_role": "brightness"
     },
     "bed_color": {
       "name": "Kolor przy łóżku",
@@ -69,12 +77,18 @@
         "kolor LED przy łóżku",
         "kolor LED-ów przy łóżku",
         "kolor światła przy łóżku",
-        "kolor taśmy przy łóżku"
+        "kolor taśmy przy łóżku",
+        "kolor paska LED przy łóżku",
+        "kolor paska LED łóżka",
+        "kolor paska przy łóżku",
+        "kolor łóżka",
+        "kolor pod łóżkiem"
       ],
       "state": "smartroom/workshop/led_bed/color/state",
       "set": "smartroom/workshop/led_bed/color/set",
       "online": "controller",
-      "light_target": "bed"
+      "light_target": "bed",
+      "light_role": "color"
     },
     "bed_period": {
       "name": "Okres oddychania",
@@ -82,7 +96,11 @@
       "aliases": [
         "czas oddychania",
         "okres oddychania przy łóżku",
-        "czas oddechu"
+        "czas oddechu",
+        "okres oddechu",
+        "okres oddychania paska przy łóżku",
+        "czas oddychania przy łóżku",
+        "okres oddychania łóżka"
       ],
       "state": "smartroom/workshop/led_bed/breath_period_s/state",
       "set": "smartroom/workshop/led_bed/breath_period_s/set",
@@ -113,7 +131,8 @@
       "state": "smartroom/workshop/led_shelf/effect/comet/state",
       "set": "smartroom/workshop/led_shelf/effect/comet/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_rainbow": {
       "name": "Efekt tęcza na półce",
@@ -136,7 +155,8 @@
       "state": "smartroom/workshop/led_shelf/effect/rainbow/state",
       "set": "smartroom/workshop/led_shelf/effect/rainbow/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_reactor_gate": {
       "name": "Efekt reactor gate na półce",
@@ -155,7 +175,8 @@
       "state": "smartroom/workshop/led_shelf/effect/reactor_gate/state",
       "set": "smartroom/workshop/led_shelf/effect/reactor_gate/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_arc_reactor": {
       "name": "Efekt arc reactor na półce",
@@ -174,7 +195,8 @@
       "state": "smartroom/workshop/led_shelf/effect/arc_reactor/state",
       "set": "smartroom/workshop/led_shelf/effect/arc_reactor/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_repulsor_charge": {
       "name": "Efekt repulsor charge na półce",
@@ -193,7 +215,8 @@
       "state": "smartroom/workshop/led_shelf/effect/repulsor_charge/state",
       "set": "smartroom/workshop/led_shelf/effect/repulsor_charge/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_suit_boot": {
       "name": "Efekt suit boot na półce",
@@ -212,7 +235,8 @@
       "state": "smartroom/workshop/led_shelf/effect/suit_boot/state",
       "set": "smartroom/workshop/led_shelf/effect/suit_boot/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_breath": {
       "name": "Efekt oddychanie na półce",
@@ -230,12 +254,16 @@
         "efekt breath",
         "efekt breath na półce",
         "efekt oddechu",
-        "efekt oddechu na półce"
+        "efekt oddechu na półce",
+        "efekt oddychania",
+        "efekt oddychania na półce",
+        "efekt oddychanie na półce"
       ],
       "state": "smartroom/workshop/led_shelf/effect/breath/state",
       "set": "smartroom/workshop/led_shelf/effect/breath/set",
       "online": "controller",
-      "light_target": "shelf"
+      "light_target": "shelf",
+      "keep_one": "shelf_effects"
     },
     "shelf_current": {
       "name": "Aktualny efekt na półce",
@@ -247,7 +275,12 @@
         "aktywny efekt na półce",
         "efekt jest teraz na półce",
         "efekt jest teraz na szafce",
-        "efekt teraz gra na półce"
+        "efekt teraz gra na półce",
+        "aktualny efekt półki",
+        "efekt jest na półce",
+        "efekt teraz na półce",
+        "efekt świeci na półce",
+        "efekt jest aktywny na półce"
       ],
       "state": "smartroom/workshop/led_shelf/effect/current/state",
       "online": "controller",

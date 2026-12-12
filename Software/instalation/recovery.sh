@@ -4,7 +4,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 src="$EWA_INSTALL_DIR/recovery"
 source "$src/hardware.sh"
 usage() {
-    echo 'bash Software/instalation/recovery.sh pi3|pi5 [--restore /ścieżka/kopia.gpg] [--dry-run]'
+    echo 'bash Software/instalation/recovery.sh pi3|pi5 [--restore /ścieżka/kopia.gpg] [--dry-run] [--skip-node-red]'
     echo 'bash Software/instalation/recovery.sh backup pi3|pi5'
 }
 case ${1:-} in
@@ -17,9 +17,11 @@ case ${1:-} in
     *) usage; exit 2 ;;
 esac
 archive=
+node_red=1
 while (( $# )); do
     case $1 in
         --restore) [[ $# -ge 2 && -f $2 ]] || die 'Podaj istniejący plik .gpg.'; archive="$(realpath -- "$2")"; shift 2 ;;
+        --skip-node-red) [[ $role == pi3 ]] || die 'Node-RED działa na Pi 3.'; node_red=0; shift ;;
         --dry-run) EWA_DRY_RUN=1; shift ;;
         *) die "Nieznany argument: $1" ;;
     esac
@@ -48,7 +50,7 @@ run sudo apt-get update
 run sudo apt-get install -y "${common_pkgs[@]}" "${pkgs[@]}"
 run sudo install -d -m 0700 /etc/ewa-recovery /var/lib/ewa-recovery
 run sudo install -d -m 0755 /usr/local/lib/ewa-recovery
-run sudo install -m 0644 "$src/wifi_nm.py" "$src/wifi_peer.py" "$src/wifi_portal.py" "$src/alsa_init.sh" /usr/local/lib/ewa-recovery/
+run sudo install -m 0644 "$src/wifi_nm.py" "$src/wifi_peer.py" "$src/wifi_portal.py" /usr/local/lib/ewa-recovery/
 run /usr/bin/python3 "$src/app_files.py" "$role"
 if [[ -n $archive ]]; then
     run /usr/bin/python3 "$src/archive.py" restore "$role" "$archive"
@@ -61,6 +63,9 @@ if [[ $role == pi3 ]]; then
     prepare_audio
     install_wifi
     bash "$EWA_INSTALL_DIR/install_pi3.sh" "${plan[@]}"
+    if (( node_red )); then
+        bash "$EWA_INSTALL_DIR/install_nodered.sh" "${plan[@]}" || die 'Usługi E.W.A. przygotowane. Ponów osobno bash Software/instalation/install_nodered.sh.'
+    fi
     echo 'Po odbudowie nowej karty zrestartuj Pi 3 i sprawdź arecord -l oraz ip -4 -br addr.'
 else
     install_wifi

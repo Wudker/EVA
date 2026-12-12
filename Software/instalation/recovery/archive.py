@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import node_files
 from contextlib import contextmanager, nullcontext
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,10 @@ BACKUPS = Path.home() / "ewa-backups"
 PRIVATE = {"pi3": {"audio.json": SOFTWARE / HAND / "audio.local.json", "api.key": SOFTWARE / HAND / "api.key"},
            "pi5": {"mqtt.json": SOFTWARE / BRAIN / "config/mqtt.local.json", "api.key": SOFTWARE / BRAIN / "config/api.key",
                    "google.json": Path.home() / ".config/ewa/google/token.json"}}
+
+
+for mapping in PRIVATE.values():
+    mapping["mqtt_extra.json"] = SOFTWARE / BRAIN / "config/mqtt_extra.local.json"
 
 
 @contextmanager
@@ -44,6 +49,8 @@ def backup(role, tmp):
     with zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("role", role)
         archive.write(tmp / "system.zip", "system.zip")
+        if role == "pi3":
+            node_files.collect(archive)
         for name, path in PRIVATE[role].items():
             if path.is_file():
                 archive.write(path, name)
@@ -72,6 +79,9 @@ def restore(role, source, tmp):
     subprocess.run(["gpg", "--output", raw, "--decrypt", source], check=True)
     with raw.open("rb") as stream:
         files = unpack(stream, limit=340 * 1024 * 1024)
+    flows = node_files.checked(files, role)
+    for name in flows:
+        del files[node_files.PREFIX + name]
     required = {"system.zip", "role"} | ({"brain.tar.gz"} if role == "pi5" else set())
     if (files.get("role") != role.encode() or not required <= files.keys()
             or files.keys() - (required | PRIVATE[role].keys())):
@@ -102,6 +112,8 @@ def restore(role, source, tmp):
                     os.replace(stage, path)
                 finally:
                     Path(stage).unlink(missing_ok=True)
+    if flows:
+        node_files.restore(flows)
     print("Przywrócono konfigurację", role, flush=True)
 
 

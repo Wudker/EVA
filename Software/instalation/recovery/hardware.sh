@@ -88,22 +88,39 @@ prepare_audio() {
             echo 'ReSpeaker wymaga dokończenia instalacji sterownika. Kontynuuję instalację pozostałych usług.' >&2
         fi
     fi
+    install_mixer_service
+}
+
+install_mixer_service() {
+    local card=seeed2micvoicec
+    run sudo install -m 0644 "$src/alsa_init.sh" /usr/local/lib/ewa-recovery/alsa_init.sh
     write_root_file /etc/systemd/system/ewa-mixer.service <<'EOF'
 [Unit]
 Description=Przywrócenie ustawień ReSpeaker EWA
-After=alsa-restore.service sound.target
-ConditionPathExists=!/var/lib/ewa-recovery/mixer-loaded
+After=alsa-restore.service alsa-state.service sound.target
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=50
 ExecStart=/bin/bash /usr/local/lib/ewa-recovery/alsa_init.sh
 
 [Install]
 WantedBy=multi-user.target
 EOF
+    # Migracja ręcznej poprawki z grudnia. Zachowaj inne, własne drop-iny.
+    local patch=/etc/systemd/system/ewa-mixer.service.d/override.conf
+    if (( ! EWA_DRY_RUN )) && sudo test -f "$patch"; then
+        if sudo grep -Eq '^ExecStart=(/usr/sbin/|/sbin/)?alsactl (-F )?-f /etc/ewa-recovery/mixer.state restore seeed2micvoicec[[:space:]]*$' "$patch" &&
+           ! sudo grep -Evq '^[[:space:]]*($|[#;]|\[(Unit|Service)\]$|ConditionPathExists=$|ExecStart=$|ExecStart=(/usr/sbin/|/sbin/)?alsactl (-F )?-f /etc/ewa-recovery/mixer.state restore seeed2micvoicec[[:space:]]*$)' "$patch"; then
+            run sudo mv -- "$patch" "$patch.bak.$(date +%Y%m%d-%H%M%S)"
+        else
+            echo "Pozostawiam własny $patch. Sprawdź systemctl cat ewa-mixer."
+        fi
+    fi
     run sudo systemctl daemon-reload
     run sudo systemctl enable ewa-mixer.service
-    if [[ -e /proc/asound/$card ]]; then run sudo systemctl start ewa-mixer.service; fi
+    if [[ -e /proc/asound/$card ]]; then run sudo systemctl restart ewa-mixer.service; fi
 }
 
 prepare_broker() {

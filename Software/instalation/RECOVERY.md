@@ -2,9 +2,13 @@
 
 Raspberry Pi 3 A+ (`EVA`) obsługuje ReSpeaker i broker SmartRoom. Raspberry Pi 5 (`EVA-AI`) obsługuje Brain, Piper i awaryjny hotspot. Polecenia poniżej uruchamiaj jako zwykły użytkownik w głównym katalogu repozytorium. Instalator sam wywołuje `sudo`.
 
-## Wgranie aktualizacji na działające malinki
+## Aktualizacja działającej E.W.A. do 2.1
 
-1. Na PC rozpakuj ZIP do katalogu z `Ewa_demo.py`, `Software/` i `Hardware/`. Zatwierdź pliki z paczki i wypchnij commit na swój GitHub.
+Zacznij od [krótkiej aktualizacji 2.1](EWA_2_1.md). Wystarczy skopiować zawartość katalogu EVA z ZIP do repozytorium i wykonać opisane tam kroki na Pi 5 i Pi 3.
+
+## Pełna reinstalacja usług na działających malinkach
+
+1. Na PC skopiuj pliki z folderu EVA w ZIP do katalogu z `Ewa_demo.py`, `Software/` i `Hardware/`. Zatwierdź pliki z paczki i wypchnij commit na swój GitHub.
 2. Zakończ rozmowę z Ewą. Na **Pi 3**, przez SSH z domowej sieci, wykonaj poniższe polecenia.
 
 ```bash
@@ -92,8 +96,8 @@ scp "soul@EVA-AI.local:ewa-backups/ewa-recovery-pi5-*.gpg" "$HOME\EWA-kopie"
 
 | Kopia | Zawartość |
 | --- | --- |
-| Pi 3 | Profile sieciowe NetworkManager, domowe SSID SmartRoom, konfiguracja i baza Mosquitto, klucz API, `audio.local.json` oraz bieżący stan miksera ALSA ReSpeakera |
-| Pi 5 | Profile sieciowe, hasło hotspotu, klucz API, konfiguracja MQTT, token Google Calendar, baza rozmów SQLite, projekty, instrukcje i lokalny Modelfile, jeśli jest dostępny |
+| Pi 3 | Profile sieciowe NetworkManager, domowe SSID SmartRoom, konfiguracja i baza Mosquitto, klucz API, `audio.local.json`, stan miksera ReSpeakera, lokalny katalog MQTT i standardowe pliki użytkownika Node-RED opisane w [wersji 2.1](EWA_2_1.md) |
+| Pi 5 | Profile sieciowe, hasło hotspotu, klucz API, konfiguracja MQTT wraz z lokalnymi rozszerzeniami, token Google Calendar, baza rozmów SQLite, projekty, instrukcje i lokalny Modelfile, jeśli jest dostępny |
 
 Wagi Ollamy i modele głosowe są pobierane ponownie. Gdy brakuje lokalnego Modelfile, kopia próbuje zidentyfikować tag zainstalowanego modelu bazowego po dokładnie tym samym pliku wag. Własny plik GGUF lub samodzielnie zbudowany model bez dostępnego źródła wymaga osobnego zapisania wag. Pełny obraz karty zachowuje również wersję OS, dodatkowe programy i modyfikacje poza Ewą.
 
@@ -123,7 +127,9 @@ sudo reboot
 bash Software/instalation/recovery.sh pi5 --restore ~/recovery.gpg
 ```
 
-Bez kopii pomiń `--restore ~/recovery.gpg`. Świeża Pi 3 uruchamia gadget `dwc2/g_ether`, adres USB i overlay `respeaker-2mic-v2_0` po restarcie. Dla HAT v2 z kodekiem TLV320AIC3104 przygotowuje sterownik z systemu lub buduje go przy użyciu DKMS i nagłówków działającego kernela. Przy pierwszym starcie bez zapisanych poziomów ustawia profil producenta, PCM 65% i PGA 30%. Kolejne strojenie wykonasz przez `alsamixer -c seeed2micvoicec`. Na Pi 5 bez kopii używany jest domyślny model obecnego instalatora. Do odzyskania kalendarza potrzebny jest token z kopii albo ponowna autoryzacja w `Software/instalation/authorize_calendar_pc.py`.
+Bez kopii pomiń `--restore ~/recovery.gpg`. Świeża Pi 3 uruchamia gadget `dwc2/g_ether`, adres USB i overlay `respeaker-2mic-v2_0` po restarcie. Dla HAT v2 z kodekiem TLV320AIC3104 przygotowuje sterownik z systemu lub buduje go przy użyciu DKMS i nagłówków działającego kernela. Przy pierwszym starcie bez zapisanych poziomów ustawia profil producenta, PCM 65% i PGA 40 na obu kanałach. Przy każdym starcie wybiera Line1 i włącza nagrywanie. Kolejne strojenie wykonasz przez `alsamixer -c seeed2micvoicec`. Na Pi 5 bez kopii używany jest domyślny model obecnego instalatora. Do odzyskania kalendarza potrzebny jest token z kopii albo ponowna autoryzacja w `Software/instalation/authorize_calendar_pc.py`.
+
+Po strojeniu zapisz wynik przez `sudo bash /usr/local/lib/ewa-recovery/alsa_init.sh --save`. Na świeżej Pi 3 instalowany jest też panel Node-RED dostępny przez tunel SSH. Aby go pominąć, uruchom recovery z opcją `--skip-node-red`. Szczegóły importu i przywracania są w [instrukcji 2.1](EWA_2_1.md).
 
 ## Sprawdzenie po ponownym uruchomieniu
 
@@ -132,7 +138,8 @@ Bez kopii pomiń `--restore ~/recovery.gpg`. Świeża Pi 3 uruchamia gadget `dwc
 ```bash
 cd ~/EVA
 ip -br -4 addr
-systemctl is-active mosquitto ewa-wifi-peer.socket
+systemctl is-active mosquitto ewa-wifi-peer.socket ewa-mixer
+python3 Software/instalation/diagnose_mic.py
 arecord -l
 aplay -l
 ping -c 2 10.77.77.1

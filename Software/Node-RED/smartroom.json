@@ -1,0 +1,474 @@
+[
+  {
+    "id": "1f315f564b4e44bc",
+    "type": "tab",
+    "label": "E.W.A. • SmartRoom",
+    "disabled": false,
+    "info": "Panel /ewa. Edytuj mqtt_topics.json i wygeneruj ponownie. Wysyłka bez retain."
+  },
+  {
+    "id": "966796c4c7b0eadc",
+    "type": "mqtt-broker",
+    "name": "Mosquitto • Pi 3",
+    "broker": "127.0.0.1",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "30",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "closeTopic": "",
+    "willTopic": "",
+    "birthQos": "0",
+    "closeQos": "0",
+    "willQos": "0",
+    "birthPayload": "",
+    "closePayload": "",
+    "willPayload": ""
+  },
+  {
+    "id": "7ea741a077ab2361",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Dostępność sterownika LED",
+    "x": 180,
+    "y": 260,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_controller/availability",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "d65d10246b7afbfc",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "LED-y przy łóżku",
+    "x": 180,
+    "y": 300,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_bed/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "fde4df50a2599eb5",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Jasność przy łóżku",
+    "x": 180,
+    "y": 340,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_bed/brightness/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "3dbea6a9c2877a52",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "LED-y na półce",
+    "x": 180,
+    "y": 380,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "bfe5c0c753c5689a",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Jasność na półce",
+    "x": 180,
+    "y": 420,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/brightness/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "bc868ecd7f37abe4",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Kolor przy łóżku",
+    "x": 180,
+    "y": 460,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_bed/color/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "ed1058566fac0c98",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Okres oddychania",
+    "x": 180,
+    "y": 500,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_bed/breath_period_s/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "e88d0ff7edb5a529",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt kometa na półce",
+    "x": 180,
+    "y": 540,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/comet/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "efdfd74afcab57be",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt tęcza na półce",
+    "x": 180,
+    "y": 580,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/rainbow/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "0d57c99245f73934",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt reactor gate na półce",
+    "x": 180,
+    "y": 620,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/reactor_gate/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "f70d5d12988e9c82",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt arc reactor na półce",
+    "x": 180,
+    "y": 660,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/arc_reactor/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "5c78c091c34665de",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt repulsor charge na półce",
+    "x": 180,
+    "y": 700,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/repulsor_charge/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "7dea86f4e1584299",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt suit boot na półce",
+    "x": 180,
+    "y": 740,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/suit_boot/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "210d0946c34241f6",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Efekt oddychanie na półce",
+    "x": 180,
+    "y": 780,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/breath/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "f30f4d1ebb58b45b",
+    "type": "mqtt in",
+    "z": "1f315f564b4e44bc",
+    "name": "Aktualny efekt na półce",
+    "x": 180,
+    "y": 820,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "broker": "966796c4c7b0eadc",
+    "topic": "smartroom/workshop/led_shelf/effect/current/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "inputs": 0,
+    "nl": false,
+    "rap": false,
+    "rh": 0
+  },
+  {
+    "id": "38c8d65bcf9ccefa",
+    "type": "status",
+    "z": "1f315f564b4e44bc",
+    "name": "Łączność MQTT",
+    "x": 180,
+    "y": 200,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "scope": [
+      "7ea741a077ab2361"
+    ]
+  },
+  {
+    "id": "c91fc7386983d352",
+    "type": "http in",
+    "z": "1f315f564b4e44bc",
+    "name": "Panel",
+    "x": 180,
+    "y": 50,
+    "wires": [
+      [
+        "363ddcd3763158d3"
+      ]
+    ],
+    "url": "/ewa",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "c3000df2b0e307a5",
+    "type": "http in",
+    "z": "1f315f564b4e44bc",
+    "name": "Stany",
+    "x": 180,
+    "y": 100,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "url": "/ewa/data",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "649b72407e234c36",
+    "type": "http in",
+    "z": "1f315f564b4e44bc",
+    "name": "Polecenie",
+    "x": 180,
+    "y": 150,
+    "wires": [
+      [
+        "e245a6c011bd23f7"
+      ]
+    ],
+    "url": "/ewa/set",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "363ddcd3763158d3",
+    "type": "function",
+    "z": "1f315f564b4e44bc",
+    "name": "SmartRoom",
+    "x": 480,
+    "y": 50,
+    "wires": [
+      [
+        "4c21eca61f1473ce"
+      ]
+    ],
+    "func": "msg.headers = {\"Content-Type\":\"text/html; charset=utf-8\",\"Cache-Control\":\"no-store\",\"X-Frame-Options\":\"DENY\",\"X-Content-Type-Options\":\"nosniff\"};\nmsg.payload = \"<!doctype html>\\n<html lang=\\\"pl\\\">\\n<meta charset=\\\"utf-8\\\">\\n<meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\">\\n<title>SmartRoom · E.W.A. 2.1</title>\\n<style>\\n*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17283c;font:16px/1.45 system-ui,sans-serif}\\nmain{width:min(980px,94%);margin:32px auto}header,.row,.tools,.lead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\\nheader,.row,.lead{justify-content:space-between}h1{font-size:clamp(28px,5vw,44px);line-height:1.2;letter-spacing:-.04em;margin:4px 0}\\nsmall{font-size:12px;letter-spacing:.13em;color:#52637c;font-weight:700}\\n#net{padding:7px 12px;border-radius:20px;background:#ffe8ce;color:#8e4518;font-weight:650;font-size:14px}\\n#net.ok{background:#d7f0e7;color:#106349}#note{margin:12px 0;color:#465977;font-size:14px;min-height:22px}\\n#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}\\nsection{background:white;border-radius:18px;border:1px solid #dfe5ec;overflow:hidden;padding:0 20px}\\nh2{font-size:19px;margin:17px 0}.row{padding:14px 0;border-top:1px solid #e6eaef}\\n.lead{flex:1;min-width:145px;display:block}b{display:block;font-size:15px;overflow-wrap:anywhere}\\noutput{font-size:14px;color:#52637c;overflow-wrap:anywhere}button,input,select{font:inherit;min-height:39px;border:1px solid #c8d2df;border-radius:9px;padding:7px;background:white;color:#1c3c61}\\nbutton{font-size:14px;font-weight:650;padding:8px 12px;cursor:pointer}button.active,button.send{background:#154c83;color:white;border-color:#154c83}\\nbutton:hover:not(:disabled){box-shadow:0 0 0 3px #98bfd5}button:disabled,input:disabled,select:disabled{opacity:.52;cursor:default}\\ninput{width:82px}input[type=color]{width:66px;padding:3px;cursor:pointer}select{max-width:145px}\\n#devices,#effects{grid-column:1/-1}#devices .row{padding:10px 0}#devices h2{display:none}#devices .row:first-of-type{border-top:0}#devices .lead{display:flex}p{font-size:14px;color:#51657f} @media(max-width:800px){#grid{display:flex;flex-direction:column}section{width:100%;padding:0 14px}main{margin:16px auto}h1{margin-bottom:10px}}\\n</style>\\n<main>\\n<header><div><small>E.W.A. &nbsp; / &nbsp; 2.1</small><h1>SmartRoom</h1></div><span id=\\\"net\\\">Łączenie…</span></header>\\n<div id=\\\"note\\\" role=\\\"status\\\">Ostatnie stany zgłoszone przez MQTT</div>\\n<div id=\\\"grid\\\"></div>\\n<p>Jasność ma zakres 0–255. Okres 0 s oznacza światło ciągłe. Włączenie efektu dodaje go do cyklu na półce. Jeden efekt musi pozostać aktywny.</p>\\n</main>\\n<script>\\n\\\"use strict\\\";\\nconst net = document.getElementById(\\\"net\\\"), note = document.getElementById(\\\"note\\\"), grid = document.getElementById(\\\"grid\\\");\\nconst rows = new Map(), sections = new Map();\\nlet schema = \\\"\\\", busy = false;\\nfunction create(tag, parent, text = \\\"\\\") {\\n    const el = document.createElement(tag);\\n    el.textContent = text;\\n    parent.append(el);\\n    return el;\\n}\\nfunction group(key, e) {\\n    if (e.keep_one) return \\\"Efekty półki\\\";\\n    if (e.light_target === \\\"bed\\\") return \\\"Przy łóżku\\\";\\n    if (e.light_target === \\\"shelf\\\") return \\\"Na półce\\\";\\n    return \\\"Urządzenia\\\";\\n}\\nfunction build(entries) {\\n    rows.clear(); sections.clear(); grid.replaceChildren();\\n    for (const [k,e] of Object.entries(entries)) {\\n        const name = group(k,e);\\n        if (!sections.has(name)) {\\n            const section = create(\\\"section\\\",grid);\\n            create(\\\"h2\\\", section, name);\\n            if (e.keep_one) section.id = \\\"effects\\\";\\n            if (name === \\\"Urządzenia\\\") section.id = \\\"devices\\\";\\n            sections.set(name, section);\\n        }\\n        const el = create(\\\"div\\\",sections.get(name)); el.className = \\\"row\\\";\\n        const lead = create(\\\"div\\\",el); lead.className = \\\"lead\\\";\\n        create(\\\"b\\\",lead,e.name);\\n        const state = create(\\\"output\\\",lead,\\\"—\\\"), tools = create(\\\"div\\\",el); tools.className = \\\"tools\\\";\\n        const row = {el, state, tools, buttons:[], dirty:false}; rows.set(k,row);\\n        if (!e.set) continue;\\n        if (e.type === \\\"switch\\\") {\\n            [\\\"Wyłącz\\\",\\\"Włącz\\\"].forEach((label,i)=>{\\n                const btn = create(\\\"button\\\",tools,label);\\n                btn.setAttribute(\\\"aria-label\\\",label+\\\" · \\\"+e.name);\\n                btn.onclick = () => send(k,(e.payloads || [\\\"0\\\",\\\"1\\\"])[i]);\\n                row.buttons.push(btn);\\n            });\\n        } else {\\n            const input = row.input = create(e.type === \\\"enum\\\" ? \\\"select\\\" : \\\"input\\\", tools);\\n            input.setAttribute(\\\"aria-label\\\",e.name);\\n            if (e.type === \\\"enum\\\") {\\n                for (const [value,label] of Object.entries(e.values)) create(\\\"option\\\",input,label).value = value;\\n            } else if (e.type === \\\"rgb\\\") input.type = \\\"color\\\";\\n            else {\\n                input.type = \\\"number\\\"; input.required = true;\\n                input.min = e.min ?? 0; input.max = e.max ?? 255;\\n                input.step = e.type === \\\"number\\\" ? \\\"any\\\" : \\\"1\\\";\\n            }\\n            input.oninput = () => row.dirty = true;\\n            const btn = create(\\\"button\\\",tools,\\\"Ustaw\\\"); btn.className = \\\"send\\\";\\n            btn.onclick = () => {if (input.reportValidity()) send(k,input.value);};\\n        }\\n    }\\n    for (const label of [\\\"Urządzenia\\\",\\\"Przy łóżku\\\",\\\"Na półce\\\",\\\"Efekty półki\\\"])\\n        if (sections.has(label)) grid.append(sections.get(label));\\n}\\nfunction update({entries, states, connected}) {\\n    const next = JSON.stringify(entries);\\n    if (schema !== next) {build(entries); schema = next;}\\n    net.textContent = connected ? \\\"MQTT połączone\\\" : \\\"Brak MQTT\\\";\\n    net.className = connected ? \\\"ok\\\" : \\\"\\\";\\n    for (const [k,e] of Object.entries(entries)) {\\n        const r = rows.get(k), v = states[k], allowed = connected && (!e.online || states[e.online] === \\\"online\\\");\\n        let text = v ?? \\\"Brak stanu\\\";\\n        if (e.type === \\\"switch\\\") {\\n            const index = Object.values(e.payloads || [\\\"0\\\",\\\"1\\\"]).indexOf(v);\\n            if (index >= 0) text = [\\\"Wyłączone\\\",\\\"Włączone\\\"][index];\\n            r.buttons.forEach((b,i)=>{b.className = i === index ? \\\"active\\\" : \\\"\\\"; b.setAttribute(\\\"aria-pressed\\\", i === index);});\\n        } else if (v !== undefined) {\\n            let value = v;\\n            if (e.type === \\\"level\\\") text = Math.round(v*100/255)+\\\"% · \\\"+v+\\\"/255\\\";\\n            if (e.type === \\\"enum\\\") text = e.values[v];\\n            if (e.type === \\\"rgb\\\") text = value = \\\"#\\\"+v.replace(/^#/,\\\"\\\");\\n            if (e.unit) text += \\\" \\\"+e.unit;\\n            if (r.input && !r.dirty && document.activeElement !== r.input) r.input.value = value;\\n        }\\n        r.state.textContent = allowed ? text : \\\"Brak łączności\\\";\\n        for (const field of r.tools.children) field.disabled = !allowed || busy;\\n    }\\n}\\nasync function refresh() {\\n    try {\\n        const res = await fetch(\\\"/ewa/data\\\",{cache:\\\"no-store\\\"});\\n        if (!res.ok) throw Error();\\n        update(await res.json());\\n    } catch {\\n        net.textContent = \\\"Brak połączenia z panelem\\\"; net.className = \\\"\\\";\\n        for (const el of grid.querySelectorAll(\\\"button,input,select\\\")) el.disabled = true;\\n    }\\n}\\nasync function send(key,value) {\\n    if (busy) return;\\n    busy = true;\\n    try {\\n        const response = await fetch(\\\"/ewa/set\\\", {method:\\\"POST\\\", headers:{\\\"Content-Type\\\":\\\"application/json\\\",\\\"X-EWA\\\":\\\"panel\\\"},\\n            body:JSON.stringify({key,value})});\\n        const data = await response.json();\\n        note.textContent = data.accepted ? \\\"Polecenie przekazane do MQTT. Sprawdź zgłoszony stan urządzenia.\\\" : data.error;\\n        if (data.accepted) rows.get(key).dirty = false;\\n    } catch {note.textContent = \\\"Nie udało się potwierdzić wysyłki. Sprawdź połączenie.\\\";}\\n    finally {busy = false; setTimeout(refresh,350);}\\n}\\nasync function poll(){await refresh(); setTimeout(poll,2500);}\\npoll();\\n</script>\\n</html>\\n\";\nreturn msg;",
+    "outputs": 1,
+    "libs": []
+  },
+  {
+    "id": "e245a6c011bd23f7",
+    "type": "function",
+    "z": "1f315f564b4e44bc",
+    "name": "Katalog, stany i walidacja",
+    "x": 490,
+    "y": 260,
+    "wires": [
+      [
+        "4c21eca61f1473ce"
+      ],
+      [
+        "d93868ecb40157ff"
+      ]
+    ],
+    "func": "const entries = {\"controller\": {\"name\": \"Dostępność sterownika LED\", \"type\": \"enum\", \"state\": \"smartroom/workshop/led_controller/availability\", \"values\": {\"online\": \"online\", \"offline\": \"offline\"}}, \"bed_power\": {\"name\": \"LED-y przy łóżku\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_bed/state\", \"set\": \"smartroom/workshop/led_bed/set\", \"online\": \"controller\", \"light_target\": \"bed\", \"light_role\": \"power\"}, \"bed_brightness\": {\"name\": \"Jasność przy łóżku\", \"type\": \"level\", \"state\": \"smartroom/workshop/led_bed/brightness/state\", \"set\": \"smartroom/workshop/led_bed/brightness/set\", \"online\": \"controller\", \"light_target\": \"bed\", \"light_role\": \"brightness\"}, \"shelf_power\": {\"name\": \"LED-y na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/state\", \"set\": \"smartroom/workshop/led_shelf/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"light_role\": \"power\"}, \"shelf_brightness\": {\"name\": \"Jasność na półce\", \"type\": \"level\", \"state\": \"smartroom/workshop/led_shelf/brightness/state\", \"set\": \"smartroom/workshop/led_shelf/brightness/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"light_role\": \"brightness\"}, \"bed_color\": {\"name\": \"Kolor przy łóżku\", \"type\": \"rgb\", \"state\": \"smartroom/workshop/led_bed/color/state\", \"set\": \"smartroom/workshop/led_bed/color/set\", \"online\": \"controller\", \"light_target\": \"bed\", \"light_role\": \"color\"}, \"bed_period\": {\"name\": \"Okres oddychania\", \"type\": \"integer\", \"state\": \"smartroom/workshop/led_bed/breath_period_s/state\", \"set\": \"smartroom/workshop/led_bed/breath_period_s/set\", \"online\": \"controller\", \"min\": 0, \"max\": 10, \"unit\": \"s\", \"light_target\": \"bed\"}, \"shelf_comet\": {\"name\": \"Efekt kometa na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/comet/state\", \"set\": \"smartroom/workshop/led_shelf/effect/comet/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_rainbow\": {\"name\": \"Efekt tęcza na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/rainbow/state\", \"set\": \"smartroom/workshop/led_shelf/effect/rainbow/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_reactor_gate\": {\"name\": \"Efekt reactor gate na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/reactor_gate/state\", \"set\": \"smartroom/workshop/led_shelf/effect/reactor_gate/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_arc_reactor\": {\"name\": \"Efekt arc reactor na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/arc_reactor/state\", \"set\": \"smartroom/workshop/led_shelf/effect/arc_reactor/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_repulsor_charge\": {\"name\": \"Efekt repulsor charge na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/repulsor_charge/state\", \"set\": \"smartroom/workshop/led_shelf/effect/repulsor_charge/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_suit_boot\": {\"name\": \"Efekt suit boot na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/suit_boot/state\", \"set\": \"smartroom/workshop/led_shelf/effect/suit_boot/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_breath\": {\"name\": \"Efekt oddychanie na półce\", \"type\": \"switch\", \"state\": \"smartroom/workshop/led_shelf/effect/breath/state\", \"set\": \"smartroom/workshop/led_shelf/effect/breath/set\", \"online\": \"controller\", \"light_target\": \"shelf\", \"keep_one\": \"shelf_effects\"}, \"shelf_current\": {\"name\": \"Aktualny efekt na półce\", \"type\": \"enum\", \"state\": \"smartroom/workshop/led_shelf/effect/current/state\", \"online\": \"controller\", \"values\": {\"comet\": \"kometa\", \"rainbow\": \"tęcza\", \"reactor_gate\": \"reactor gate\", \"arc_reactor\": \"arc reactor\", \"repulsor_charge\": \"repulsor charge\", \"suit_boot\": \"suit boot\", \"breath\": \"oddychanie\", \"unknown\": \"nieznany\"}, \"light_target\": \"shelf\"}};\n// Kod węzła Function. Generator wstawia wcześniej stałą entries z katalogu JSON.\nconst states = context.get(\"states\") || {};\nconst own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);\nfunction valid(e, v) {\n    if (typeof v !== \"string\" || !v || v.length > 128) return false;\n    switch (e.type) {\n        case \"switch\": return Object.values(e.payloads || [\"0\", \"1\"]).includes(v);\n        case \"enum\": return own(e.values, v);\n        case \"rgb\": return /^#?[a-f0-9]{6}$/i.test(v);\n        case \"level\": return /^\\d{1,3}$/.test(v) && Number(v) <= 255;\n        case \"integer\": return /^-?\\d+$/.test(v) && Number(v) >= e.min && Number(v) <= e.max;\n        case \"number\": return /^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$/.test(v) && Number(v) >= e.min && Number(v) <= e.max;\n        default: return false;\n    }\n}\nif (!msg.req) {\n    if (msg.status) {\n        const connected = msg.status.fill === \"green\";\n        context.set(\"connected\", connected);\n        if (!connected) context.set(\"states\", {});\n        return null;\n    }\n    const key = Object.keys(entries).find(k => entries[k].state === msg.topic);\n    const v = String(msg.payload);\n    if (key && valid(entries[key], v)) {\n        states[key] = v;\n        context.set(\"states\", states);\n        context.set(\"connected\", true);\n    }\n    return null;  // Stan zatrzymany na brokerze nie może trafić na /set.\n}\nconst connected = context.get(\"connected\") === true;\nfunction reply(code, body, command = null) {\n    msg.headers = {\"Content-Type\":\"application/json; charset=utf-8\", \"Cache-Control\":\"no-store\"};\n    msg.statusCode = code;\n    msg.payload = body;\n    return [msg, command];\n}\nif (msg.req.method === \"GET\") return reply(200, {connected, entries, states});\nif (msg.req.method !== \"POST\" || msg.req.headers[\"x-ewa\"] !== \"panel\") return reply(403, {error:\"Użyj panelu E.W.A.\"});\nconst body = msg.payload;\nif (!body || typeof body.key !== \"string\" || !own(entries, body.key)) return reply(400, {error:\"Nieznana funkcja.\"});\nconst e = entries[body.key];\nlet v = body.value;\nif (!e.set || !valid(e, v)) return reply(400, {error:\"Sprawdź zakres i typ wartości.\"});\nif (!connected || (e.online && states[e.online] !== \"online\")) return reply(409, {error:\"Brak połączenia ze sterownikiem.\"});\nif (e.keep_one && v === (e.payloads || [\"0\",\"1\"])[0]) {\n    const others = Object.keys(entries).filter(k => k !== body.key && entries[k].keep_one === e.keep_one);\n    if (!others.some(k => states[k] === (entries[k].payloads || [\"0\",\"1\"])[1]))\n        return reply(409, {error:\"Najpierw włącz inny efekt.\"});\n}\nif (e.type === \"rgb\") v = v.replace(/^#/, \"\").toUpperCase();\nreturn reply(202, {accepted:true}, {topic:e.set, payload:v, qos:0, retain:false});\n",
+    "outputs": 2,
+    "initialize": "context.set(\"states\", {}); context.set(\"connected\", false);",
+    "libs": []
+  },
+  {
+    "id": "4c21eca61f1473ce",
+    "type": "http response",
+    "z": "1f315f564b4e44bc",
+    "name": "Odpowiedź",
+    "x": 800,
+    "y": 100,
+    "wires": [],
+    "statusCode": "",
+    "headers": {}
+  },
+  {
+    "id": "d93868ecb40157ff",
+    "type": "mqtt out",
+    "z": "1f315f564b4e44bc",
+    "name": "Wyślij polecenie",
+    "x": 800,
+    "y": 320,
+    "wires": [],
+    "broker": "966796c4c7b0eadc",
+    "topic": "",
+    "qos": "0",
+    "retain": "false"
+  }
+]

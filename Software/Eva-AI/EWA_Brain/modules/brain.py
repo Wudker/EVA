@@ -15,7 +15,6 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from .calculator import calculate
 from .smartroom import DEFAULT_CATALOG, DisabledLights, parse_command, target_from
-from .topic_catalog import LEGACY
 from .weather import Weather, weather_intent
 from .github_reader import GitHubReader, github_request
 from .google_calendar import GoogleCalendar, calendar_day, uncertain_calendar_day
@@ -612,8 +611,13 @@ class Brain:
         command = self.catalog.parse(text)
         if command is None:
             return None
-        if command.get("key") in LEGACY and parse_command(text):
-            return None  # Dotychczasowe polecenia LED zachowują kontekst rozmowy.
+        if command.get("key") in self.catalog.light_keys:
+            legacy = parse_command(text)
+            if legacy and "error" not in legacy and legacy.get("target") in ("bed", "shelf"):
+                roles = self.catalog.roles.get(legacy["target"], {})
+                role = "power" if legacy["action"] in ("power", "status") else "brightness"
+                if roles.get(role) == command["key"]:
+                    return None  # Zachowaj status z jasnością i kontekst rozmowy.
         if "error" in command:
             return {"type": "clarify", "text": command["error"], "source": "mqtt"}
         if command["action"] == "list":
@@ -621,7 +625,7 @@ class Brain:
             return {"type": "answer", "text": "W katalogu MQTT mam: " + names + ".", "source": "mqtt"}
         result = self.lights.execute(command)
         target = self.catalog.entries[command["key"]].get("light_target")
-        return {**result, "light_target": target} if target else result
+        return {**result, "light_target": target} if target in ("bed", "shelf") else result
 
     def _handle_lights(self, text, pending, db, session_id):
         command = parse_command(text)

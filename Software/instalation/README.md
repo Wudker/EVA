@@ -1,5 +1,7 @@
 # Instalacja i odbudowa E.W.A.
 
+Dla działającej pary Pi zacznij od [aktualizacji E.W.A. 2.1](EWA_2_1.md). Obejmuje mikrofon, panel Node-RED i katalog poleceń MQTT.
+
 Pełną procedurę dla Pi 3 A+ i Pi 5 opisuje [Recovery](RECOVERY.md). Poniższe polecenia służą do osobnej instalacji komponentów.
 
 Folder ma nazwę `instalation`, zgodnie z ustaleniem. Skrypty uruchamiaj
@@ -10,6 +12,10 @@ sudo poproszą tylko operacje systemowe. Repo powinno być w ścieżce bez spacj
 
 | Sytuacja | Polecenie z głównego katalogu EVA |
 | --- | --- |
+| Działająca Pi 3 po recovery 2.0 | `bash Software/instalation/update_pi3_21.sh` |
+| Sprawdzenie sygnału ReSpeaker | `python3 Software/instalation/diagnose_mic.py` |
+| Sam panel na Pi 3 | `bash Software/instalation/install_nodered.sh` |
+| Podgląd bez wysyłania | `python3 Software/instalation/mqtt_topics.py --say "ustaw kolor przy łóżku na czerwony"` |
 | Działająca Pi3, dodanie głośnika | `bash Software/instalation/install_pi3.sh --tts-only` |
 | Pi3, instalacja pakietów, Vosk i TTS | `bash Software/instalation/install_pi3.sh` |
 | Pi3 z modelem Vosk w innym miejscu | `bash Software/instalation/install_pi3.sh --skip-model` (potem `--model ŚCIEŻKA` w kliencie) |

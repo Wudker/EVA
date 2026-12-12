@@ -9,7 +9,7 @@ import uuid
 
 from .light_commands import normalize, parse_command, target_from, raw_brightness
 
-from .topic_catalog import DEFAULT_FILE, TopicCatalog, decode_value, spoken_value
+from .topic_catalog import DEFAULT_FILE, TopicCatalog, decode_value, encode_value, spoken_value
 
 try:
     DEFAULT_CATALOG = TopicCatalog(DEFAULT_FILE)
@@ -160,7 +160,7 @@ class MQTTLights:
                 return self._entry(key, action, command.get("value"))
             target, value = command.get("target"), command.get("value")
             limits = {"adjust_brightness": (-100, 100), "brightness": (0, 255), "power": (0, 1)}
-            if target not in (*LED_TARGETS, "all") or action not in (*limits, "status"):
+            if target not in (*self.catalog.roles, *LED_TARGETS, "all") or action not in (*limits, "status"):
                 raise ValueError("Nieznane polecenie LED.")
             if action in limits:
                 low, high = limits[action]
@@ -168,14 +168,19 @@ class MQTTLights:
                     raise ValueError("Wartość spoza zakresu LED.")
             if target != "all":
                 return self._legacy(target, action, value)
-            results = {key: self._legacy(key, action, value) for key in LED_TARGETS}
+            feature = "power" if action in ("power", "status") else "brightness"
+            results = {key: self._legacy(key, action, value) for key, roles in self.catalog.roles.items()
+                       if feature in roles}
+            if not results:
+                return reply("Brak pasujących obwodów w katalogu MQTT.", "unavailable")
         statuses = {item["device_status"] for item in results.values()}
         summary = reply(" ".join(item["text"] for item in results.values()),
                         next(iter(statuses)) if len(statuses) == 1 else "partial")
         return {**summary, "devices": results}
 
     def _legacy(self, target, action, value):
-        power, level = target + "_power", target + "_brightness"
+        roles = self.catalog.roles.get(target, {})
+        power, level = roles.get("power"), roles.get("brightness")
         key = power if action in ("power", "status") else level
         if key not in self.catalog.entries:
             return reply("Brak tej funkcji w bieżącym katalogu MQTT.", "unavailable")
@@ -204,7 +209,8 @@ class MQTTLights:
         if action == "write":
             if "set" not in entry:
                 return reply(f"{name} obsługuje tylko odczyt.", "read_only")
-            value = decode_value(entry, str(value))
+            payload = encode_value(entry, value)
+            value = decode_value(entry, payload)
         with self.condition:
             self.condition.wait_for(lambda: self.connected and self.subscribed and
                                     (self.online(entry) == "offline" or
@@ -225,6 +231,10 @@ class MQTTLights:
             description = spoken_value(entry, value)
             if previous and previous[0] == value:
                 return reply(f"{name}. Ostatni zgłoszony stan już odpowiada ustawieniu {description}.", "reported")
+            if value == 0 and entry.get("keep_one") and previous and previous[0] == 1:
+                others = (self.catalog.entries[k]["state"] for k in self.catalog.groups[entry["keep_one"]] if k != key)
+                if all(self.states.get(t, (None,))[0] == 0 for t in others):
+                    return reply(f"{name}. Najpierw włącz inny efekt. Jeden musi pozostać aktywny.", "rejected")
             baseline, generation = self.sequence, self.generation
 
             def confirmed():
@@ -233,7 +243,7 @@ class MQTTLights:
                         and self.generation == generation and self.connected and self.online(entry) == "online")
 
             try:
-                info = self.client.publish(entry["set"], str(value), qos=0, retain=False)
+                info = self.client.publish(entry["set"], payload, qos=0, retain=False)
             except (ValueError, RuntimeError, OSError):
                 logging.exception("Publikacja MQTT nie powiodła się dla %s", key)
                 return reply("Błąd wysyłania polecenia MQTT.", "failed")

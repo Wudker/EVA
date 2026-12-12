@@ -16,6 +16,7 @@ from .calendar_draft import (DAY, DAY_END, DURATION, END_PREFIX, FIELD_QUESTIONS
                              resolve_fields, wants_event)
 from .google_token import TOKEN_PATH, save_token
 from .light_commands import request_text
+from .stt_words import calendar_words
 
 ZONE = ZoneInfo("Europe/Warsaw")
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -47,6 +48,7 @@ def calendar_day(text):
     if len(offsets) > 1:
         return None
     rest = " ".join(DAY_WORD.sub(" ", query).split())
+    rest = calendar_words(rest)
     requested = bool(READ_CALENDAR.search(rest))
     rest = " ".join(READ_CALENDAR.sub(" ", rest).split())
     if rest.endswith(" na"):

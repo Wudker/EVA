@@ -40,6 +40,7 @@ def main():
         command("RAM", ["free", "-h"])
     else:
         ok &= command("Vosk", [str(REPO / "Eva-hand/.venv/bin/python"), "-c", "import vosk; print('Vosk: OK')"])
+        command("Mikser, broker i panel", ["systemctl", "is-active", "ewa-mixer", "mosquitto", "nodered"])
         ok &= command("Mikrofony", ["arecord", "-l"])
         ok &= command("Wyjścia audio", ["aplay", "-l"])
         ok &= command("Polski głos", ["espeak-ng", "--voices=pl"])
@@ -50,9 +51,13 @@ def main():
         print("\n[/health]", health)
         ok &= health.get("status") == "ok"
         if args.chat:
+            headers = {"Content-Type": "application/json"}
+            if health.get("auth_required"):
+                key = "Eva-hand/api.key" if args.role == "pi3" else "Eva-AI/EWA_Brain/config/api.key"
+                headers["Authorization"] = "Bearer " + (REPO / key).read_text(encoding="ascii").strip()
             request = urllib.request.Request("http://10.77.77.1:8000/chat",
                 data=json.dumps({"session_id": "ewa-diagnostic", "text": "Ile to dwa plus dwa?"}).encode(),
-                headers={"Content-Type": "application/json"})
+                headers=headers)
             started = time.monotonic()
             with opener.open(request, timeout=390) as response:
                 answer = json.load(response)

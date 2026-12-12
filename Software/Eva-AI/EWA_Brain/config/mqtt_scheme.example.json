@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "entries": {
+    "scheme_led_strip": {
+      "name": "Dodatkowy pasek LED",
+      "type": "switch",
+      "aliases": [
+        "dodatkowy pasek",
+        "pasek warsztatowy",
+        "pasek ze schematu"
+      ],
+      "state": "smartroom/workshop/led_strip/state",
+      "set": "smartroom/workshop/led_strip/set"
+    },
+    "scheme_lamp": {
+      "name": "Lampa warsztatowa",
+      "type": "switch",
+      "aliases": [
+        "lampę warsztatową",
+        "lampka warsztatowa",
+        "lampkę warsztatową",
+        "lampę ze schematu"
+      ],
+      "state": "smartroom/workshop/lamp/state",
+      "set": "smartroom/workshop/lamp/set"
+    },
+    "scheme_main_light": {
+      "name": "Światło główne",
+      "type": "switch",
+      "aliases": [
+        "główne światło",
+        "główne oświetlenie",
+        "oświetlenie główne"
+      ],
+      "state": "smartroom/workshop/main_light/state",
+      "set": "smartroom/workshop/main_light/set"
+    }
+  }
+}

@@ -8,21 +8,14 @@ import re
 from pathlib import Path
 
 from .calculator import integer
+from .mqtt_phrases import COLORS, color_value, light_phrase
 from .light_commands import can_change_lights, normalize, percent_from, raw_brightness, request_text
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "mqtt_topics.json"
-COLORS = {
-    "czerwony": "FF0000", "zielony": "00FF00", "niebieski": "0000FF", "biały": "FFFFFF",
-    "żółty": "FFFF00", "pomarańczowy": "FF8000", "fioletowy": "8000FF", "różowy": "FF0080",
-    "turkusowy": "00FFFF", "czarny": "000000",
-}
-COLOR_WORDS = {form: rgb for name, rgb in COLORS.items()
-               for form in (normalize(name), normalize(name)[:-1] + "o",
-                            normalize(name)[:-1] + "e")}
 KINDS = {"switch", "level", "integer", "number", "rgb", "enum"}
 KEY = re.compile(r"[a-z][a-z0-9_]{0,79}")
 TOPIC = re.compile(r"[^\s+#/\x00-\x1f]+(?:/[^\s+#/\x00-\x1f]+)*")
-READ = r"(?:odczytaj|podaj|sprawdz|pokaz)(?: (?:stan|wartosc))?|stan|status|jaki jest|jaka jest|jaki|jaka|ile wynosi|czy dziala"
+READ = r"(?:odczytaj|podaj|sprawdz|pokaz)(?: (?:stan|wartosc))?|stan|status|jaki jest|jaka jest|jaki|jaka|ile wynosi|czy dziala|czy jest wlaczon[aye]|czy jest aktywn[aye]"
 LEGACY = {f"{target}_{feature}" for target in ("shelf", "bed") for feature in ("power", "brightness")}
 
 
@@ -47,8 +40,10 @@ def decode_value(entry, payload):
         return payload.lstrip("#").upper()
     if kind == "enum" and payload in entry["values"]:
         return payload
-    if kind == "switch" and payload in ("0", "1"):
-        return int(payload)
+    if kind == "switch":
+        for logical, wire in entry.get("payloads", {"0": "0", "1": "1"}).items():
+            if payload == wire:
+                return int(logical)
     if kind in ("level", "integer", "number"):
         pattern = r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?" if kind == "number" else r"-?[0-9]+"
         if re.fullmatch(pattern, payload):
@@ -57,6 +52,15 @@ def decode_value(entry, payload):
             if low <= value <= high:
                 return value
     raise ValueError(f"Nieprawidłowa wartość dla {entry['name']}.")
+
+
+def encode_value(entry, value):
+    """Sprawdź wartość logiczną i wybierz dokładny payload z pliku JSON."""
+    if entry["type"] == "switch":
+        if type(value) is not int or value not in (0, 1):
+            raise ValueError("Przełącznik wymaga 0 lub 1.")
+        return entry.get("payloads", {}).get(str(value), str(value))
+    return str(decode_value(entry, str(value)))
 
 
 def spoken_value(entry, value):
@@ -77,11 +81,15 @@ def user_value(entry, text):
     if kind == "level":
         return raw_brightness(percent_from(text))
     if kind == "rgb":
-        text = COLOR_WORDS.get(text, text)
+        return color_value(text)
     elif kind == "switch":
-        text = {"wlaczone": "1", "wylaczone": "0"}.get(text, text)
+        if text in ("1", "wlaczone", "wlaczony", "wlaczona", "on"):
+            return 1
+        if text in ("0", "wylaczone", "wylaczony", "wylaczona", "off"):
+            return 0
+        raise ValueError("Podaj stan przełącznika.")
     elif kind == "enum":
-        text = next((key for key, label in entry["values"].items() if text == normalize(label)), text)
+        text = next((key for key, label in entry["values"].items() if text in (normalize(label), normalize(key))), text)
     elif kind in ("integer", "number"):
         unit = entry.get("unit", "")
         suffix = r"(?:s|sekund(?:a|e|y)?)" if unit == "s" else re.escape(normalize(unit))
@@ -93,25 +101,68 @@ def user_value(entry, text):
     return decode_value(entry, text)
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Powtórzony klucz w JSON MQTT: {key}.")
+        result[key] = value
+    return result
+
+
+def entries_from(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+        raise ValueError("Katalog MQTT wymaga version=1.")
+    if not isinstance(data.get("entries"), dict) or not data["entries"]:
+        raise ValueError(f"Brak entries w {path.name}.")
+    return data["entries"]
+
+
 class TopicCatalog:
     def __init__(self, path=None):
         self.path = locate_catalog(path)
-        data = json.loads(self.path.read_text(encoding="utf-8-sig"))
-        if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
-            raise ValueError("Katalog MQTT wymaga version=1.")
-        self.entries = data.get("entries")
-        if not isinstance(self.entries, dict) or not self.entries:
-            raise ValueError("Brak entries w katalogu MQTT.")
-        self.states, self.aliases = {}, {}
+        self.entries = entries_from(self.path)
+        self.extra_path = self.path.with_name("mqtt_extra.local.json")
+        if self.path != self.extra_path and self.extra_path.exists():
+            extra = entries_from(self.extra_path)
+            if extra.keys() & self.entries.keys():
+                raise ValueError("mqtt_extra.local.json zawiera klucz istniejący w głównym katalogu.")
+            self.entries.update(extra)
+        self.states, self.aliases, self.roles, self.groups = {}, {}, {}, {}
         used = set()
         for key, entry in self.entries.items():
             if (not KEY.fullmatch(key) or not isinstance(entry, dict) or not isinstance(entry.get("type"), str)
                     or entry["type"] not in KINDS or set(entry) - {
-                        "name", "type", "aliases", "state", "set", "online", "min", "max", "unit", "values", "light_target"
+                        "name", "type", "aliases", "state", "set", "online", "min", "max", "unit", "values", "light_target",
+                        "light_role", "payloads", "keep_one"
                     }):
                 raise ValueError(f"Niepoprawny wpis MQTT {key}.")
-            if "light_target" in entry and entry["light_target"] not in ("bed", "shelf"):
+            target = entry.get("light_target")
+            if "light_target" in entry and (not isinstance(target, str) or not KEY.fullmatch(target) or target == "all"):
                 raise ValueError(f"Nieznany obwód LED w {key}.")
+            role = entry.get("light_role")
+            if role is None and key in LEGACY and target == key.split("_")[0]:
+                role = key.split("_")[1]  # zgodność z konfiguracją 2.0
+            if role is not None:
+                kinds = {"power": "switch", "brightness": "level", "color": "rgb"}
+                if not target or not isinstance(role, str) or kinds.get(role) != entry["type"]:
+                    raise ValueError(f"Sprawdź light_role i light_target w {key}.")
+                slots = self.roles.setdefault(target, {})
+                if role in slots:
+                    raise ValueError(f"Powtórzona funkcja {role} w {target}.")
+                slots[role] = key
+            if "keep_one" in entry:
+                group = entry["keep_one"]
+                if not isinstance(group, str) or not KEY.fullmatch(group) or entry["type"] != "switch":
+                    raise ValueError(f"Niepoprawna grupa w {key}.")
+                self.groups.setdefault(group, []).append(key)
+            if "payloads" in entry:
+                wires = entry["payloads"]
+                if (entry["type"] != "switch" or not isinstance(wires, dict) or set(wires) != {"0", "1"}
+                        or wires["0"] == wires["1"] or any(not isinstance(v, str) or not v.isascii()
+                        or not v.isprintable() or not 1 <= len(v) <= 128 for v in wires.values())):
+                    raise ValueError(f"Niepoprawne payloads w {key}.")
             names = entry.get("aliases", [])
             if not isinstance(names, list):
                 raise ValueError(f"Pole aliases w {key} musi być listą.")
@@ -145,19 +196,25 @@ class TopicCatalog:
                 if (other.get("type") != "enum" or not {"online", "offline"} <= other["values"].keys()
                         or other.get("online") or "set" in other):
                     raise ValueError(f"Sprawdź odsyłacz online w {key}.")
+        self.light_keys = {key for slots in self.roles.values() for role, key in slots.items()
+                           if role in ("power", "brightness")}
         self.online_keys = {e["online"] for e in self.entries.values() if "online" in e}
-        self.special_names = tuple(name for name, key in self.aliases.items() if key not in LEGACY)
+        self.special_names = tuple(name for name, key in self.aliases.items() if key not in self.light_keys)
 
     def parse(self, utterance):
         text = request_text(utterance)
         if text in {"lista tematow mqtt", "pokaz tematy mqtt", "co obsluguje smartroom"}:
             return {"action": "list"}
+        text = re.sub(r"^(wlacz|wylacz|zapal|zgas|ustaw|zmien) (?:mi )?(?:tylko|wylacznie) ", r"\1 ", text)
         request = re.fullmatch(r"(?:" + READ + r") (.+)", text)
-        question = re.fullmatch(r"czy (.+?) jest (?:wlaczon[aye]|aktywn[aye]|online)", text)
+        question = re.fullmatch(r"czy (.+?) (?:jest|sa) (?:wlaczon[aye]|wylaczon[aye]|aktywn[aye]|online|offline)", text)
         setting = re.fullmatch(r"(?:ustaw|zmien) (.+) na (.+)", text)
         switch = re.fullmatch(r"(wlacz|wylacz|zapal|zgas|uruchom) (.+)", text)
         if request or question:
             name = (request or question)[1]
+            if name in self.aliases:
+                return {"action": "read", "key": self.aliases[name]}
+            name = re.sub(r"^(?:stan|status|wartosc) ", "", name)
             if name in self.aliases:
                 return {"action": "read", "key": self.aliases[name]}
         if (setting or switch) and can_change_lights(text):
@@ -169,6 +226,10 @@ class TopicCatalog:
             key = self.aliases.get(name)
             if key:
                 entry = self.entries[key]
+                if entry["type"] == "level" and re.search(r" (?:z|na) 255$| w skali ", amount):
+                    raw = light_phrase(text, self.roles)
+                    if raw:
+                        return raw
                 if "set" not in entry:
                     return {"error": f"{entry['name']} obsługuje tylko odczyt."}
                 if switch and entry["type"] != "switch":
@@ -182,6 +243,9 @@ class TopicCatalog:
                         detail = f"wartość od {entry['min']} do {entry['max']} {entry.get('unit', '')}".strip()
                     return {"error": f"{entry['name']}. Podaj {detail}."}
                 return {"action": "write", "key": key, "value": value}
+        command = light_phrase(text, self.roles)
+        if command:
+            return command
         # Nie pozwól, aby np. „wyłącz efekt tęczy jutro” stało się zwykłym „wyłącz półkę”.
         specific = (re.search(r"\b(?:kolor\w*|efekt\w*|oddychania|sterownik\w*)\b", text)
                     or any(f" {name} " in f" {text} " for name in self.special_names))

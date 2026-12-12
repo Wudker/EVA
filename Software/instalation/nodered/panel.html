@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartRoom · E.W.A. 2.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17283c;font:16px/1.45 system-ui,sans-serif}
+main{width:min(980px,94%);margin:32px auto}header,.row,.tools,.lead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,.lead{justify-content:space-between}h1{font-size:clamp(28px,5vw,44px);line-height:1.2;letter-spacing:-.04em;margin:4px 0}
+small{font-size:12px;letter-spacing:.13em;color:#52637c;font-weight:700}
+#net{padding:7px 12px;border-radius:20px;background:#ffe8ce;color:#8e4518;font-weight:650;font-size:14px}
+#net.ok{background:#d7f0e7;color:#106349}#note{margin:12px 0;color:#465977;font-size:14px;min-height:22px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+section{background:white;border-radius:18px;border:1px solid #dfe5ec;overflow:hidden;padding:0 20px}
+h2{font-size:19px;margin:17px 0}.row{padding:14px 0;border-top:1px solid #e6eaef}
+.lead{flex:1;min-width:145px;display:block}b{display:block;font-size:15px;overflow-wrap:anywhere}
+output{font-size:14px;color:#52637c;overflow-wrap:anywhere}button,input,select{font:inherit;min-height:39px;border:1px solid #c8d2df;border-radius:9px;padding:7px;background:white;color:#1c3c61}
+button{font-size:14px;font-weight:650;padding:8px 12px;cursor:pointer}button.active,button.send{background:#154c83;color:white;border-color:#154c83}
+button:hover:not(:disabled){box-shadow:0 0 0 3px #98bfd5}button:disabled,input:disabled,select:disabled{opacity:.52;cursor:default}
+input{width:82px}input[type=color]{width:66px;padding:3px;cursor:pointer}select{max-width:145px}
+#devices,#effects{grid-column:1/-1}#devices .row{padding:10px 0}#devices h2{display:none}#devices .row:first-of-type{border-top:0}#devices .lead{display:flex}p{font-size:14px;color:#51657f} @media(max-width:800px){#grid{display:flex;flex-direction:column}section{width:100%;padding:0 14px}main{margin:16px auto}h1{margin-bottom:10px}}
+</style>
+<main>
+<header><div><small>E.W.A. &nbsp; / &nbsp; 2.1</small><h1>SmartRoom</h1></div><span id="net">Łączenie…</span></header>
+<div id="note" role="status">Ostatnie stany zgłoszone przez MQTT</div>
+<div id="grid"></div>
+<p>Jasność ma zakres 0–255. Okres 0 s oznacza światło ciągłe. Włączenie efektu dodaje go do cyklu na półce. Jeden efekt musi pozostać aktywny.</p>
+</main>
+<script>
+"use strict";
+const net = document.getElementById("net"), note = document.getElementById("note"), grid = document.getElementById("grid");
+const rows = new Map(), sections = new Map();
+let schema = "", busy = false;
+function create(tag, parent, text = "") {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+}
+function group(key, e) {
+    if (e.keep_one) return "Efekty półki";
+    if (e.light_target === "bed") return "Przy łóżku";
+    if (e.light_target === "shelf") return "Na półce";
+    return "Urządzenia";
+}
+function build(entries) {
+    rows.clear(); sections.clear(); grid.replaceChildren();
+    for (const [k,e] of Object.entries(entries)) {
+        const name = group(k,e);
+        if (!sections.has(name)) {
+            const section = create("section",grid);
+            create("h2", section, name);
+            if (e.keep_one) section.id = "effects";
+            if (name === "Urządzenia") section.id = "devices";
+            sections.set(name, section);
+        }
+        const el = create("div",sections.get(name)); el.className = "row";
+        const lead = create("div",el); lead.className = "lead";
+        create("b",lead,e.name);
+        const state = create("output",lead,"—"), tools = create("div",el); tools.className = "tools";
+        const row = {el, state, tools, buttons:[], dirty:false}; rows.set(k,row);
+        if (!e.set) continue;
+        if (e.type === "switch") {
+            ["Wyłącz","Włącz"].forEach((label,i)=>{
+                const btn = create("button",tools,label);
+                btn.setAttribute("aria-label",label+" · "+e.name);
+                btn.onclick = () => send(k,(e.payloads || ["0","1"])[i]);
+                row.buttons.push(btn);
+            });
+        } else {
+            const input = row.input = create(e.type === "enum" ? "select" : "input", tools);
+            input.setAttribute("aria-label",e.name);
+            if (e.type === "enum") {
+                for (const [value,label] of Object.entries(e.values)) create("option",input,label).value = value;
+            } else if (e.type === "rgb") input.type = "color";
+            else {
+                input.type = "number"; input.required = true;
+                input.min = e.min ?? 0; input.max = e.max ?? 255;
+                input.step = e.type === "number" ? "any" : "1";
+            }
+            input.oninput = () => row.dirty = true;
+            const btn = create("button",tools,"Ustaw"); btn.className = "send";
+            btn.onclick = () => {if (input.reportValidity()) send(k,input.value);};
+        }
+    }
+    for (const label of ["Urządzenia","Przy łóżku","Na półce","Efekty półki"])
+        if (sections.has(label)) grid.append(sections.get(label));
+}
+function update({entries, states, connected}) {
+    const next = JSON.stringify(entries);
+    if (schema !== next) {build(entries); schema = next;}
+    net.textContent = connected ? "MQTT połączone" : "Brak MQTT";
+    net.className = connected ? "ok" : "";
+    for (const [k,e] of Object.entries(entries)) {
+        const r = rows.get(k), v = states[k], allowed = connected && (!e.online || states[e.online] === "online");
+        let text = v ?? "Brak stanu";
+        if (e.type === "switch") {
+            const index = Object.values(e.payloads || ["0","1"]).indexOf(v);
+            if (index >= 0) text = ["Wyłączone","Włączone"][index];
+            r.buttons.forEach((b,i)=>{b.className = i === index ? "active" : ""; b.setAttribute("aria-pressed", i === index);});
+        } else if (v !== undefined) {
+            let value = v;
+            if (e.type === "level") text = Math.round(v*100/255)+"% · "+v+"/255";
+            if (e.type === "enum") text = e.values[v];
+            if (e.type === "rgb") text = value = "#"+v.replace(/^#/,"");
+            if (e.unit) text += " "+e.unit;
+            if (r.input && !r.dirty && document.activeElement !== r.input) r.input.value = value;
+        }
+        r.state.textContent = allowed ? text : "Brak łączności";
+        for (const field of r.tools.children) field.disabled = !allowed || busy;
+    }
+}
+async function refresh() {
+    try {
+        const res = await fetch("/ewa/data",{cache:"no-store"});
+        if (!res.ok) throw Error();
+        update(await res.json());
+    } catch {
+        net.textContent = "Brak połączenia z panelem"; net.className = "";
+        for (const el of grid.querySelectorAll("button,input,select")) el.disabled = true;
+    }
+}
+async function send(key,value) {
+    if (busy) return;
+    busy = true;
+    try {
+        const response = await fetch("/ewa/set", {method:"POST", headers:{"Content-Type":"application/json","X-EWA":"panel"},
+            body:JSON.stringify({key,value})});
+        const data = await response.json();
+        note.textContent = data.accepted ? "Polecenie przekazane do MQTT. Sprawdź zgłoszony stan urządzenia." : data.error;
+        if (data.accepted) rows.get(key).dirty = false;
+    } catch {note.textContent = "Nie udało się potwierdzić wysyłki. Sprawdź połączenie.";}
+    finally {busy = false; setTimeout(refresh,350);}
+}
+async function poll(){await refresh(); setTimeout(poll,2500);}
+poll();
+</script>
+</html>

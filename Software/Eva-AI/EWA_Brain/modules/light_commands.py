@@ -5,15 +5,16 @@ import re
 
 from .calculator import integer, NUMBER_WORDS
 from .memory_manager import normal
+from .stt_words import light_words
 
 TARGETS = {
-    "bed": {"lozko", "lozka", "lozku", "przy lozku", "nad lozkiem", "pod lozkiem"},
+    "bed": {"lozko", "lozka", "lozku", "przy lozku", "lozkiem", "na lozku", "nad lozkiem", "pod lozkiem"},
     "shelf": {"polka", "polke", "polki", "polce", "na polce",
               "szafka", "szafke", "szafki", "szafce", "na szafce"},
 }
 ALL_TARGETS = {"wszystkie", "wszystkich", "wszystkim", "wszystko", "oba", "obie", "obu", "obydwa", "obydwie", "obydwu",
                "wszedzie", "w calym pokoju", "caly pokoj", "wszystkie w pokoju", "oba w pokoju"}
-LIGHT_WORDS = r"\b(?:ledy|led|ledow|ledami|swiatlo|swiatla|swiatel|oswietlenie|oswietlenia|tasme|tasmy|tasma|obwody|obwod|obwodu|obwodow)\b"
+LIGHT_WORDS = r"\b(?:ledy|led|ledow|ledami|swiatlo|swiatla|swiatel|oswietlenie|oswietlenia|tasme|tasmy|tasma|pasek|paska|paski|paskow|pasku|paskach|obwody|obwod|obwodu|obwodow)\b"
 ACTIONS = ("power", "brightness", "adjust_brightness", "status")
 
 # Krótkie pola tekstowe zachowują zgodność ze starszym kontraktem Brain.
@@ -56,11 +57,14 @@ def request_text(text):
     text = infinitives.get(first, first) + space + rest
     text = re.sub(r"\b(?:poziom (?:oswietlenia|swiatla|jasnosci)|natezenie(?: oswietlenia|swiatla)?|intensywnosc(?: oswietlenia)?)\b", "jasnosc", text)
     text = re.sub(r"\b(?:do poziomu|na poziom|na poziomie)\b", "na", text)
-    return re.sub(r"[, ]+prosze$", "", text)
+    text = re.sub(r"[, ]+prosze$", "", text)
+    return light_words(text)
 
 
 def target_from(text):
     text = normalize(text)
+    text = re.sub(r"\b(?:tylko|wylacznie) ", "", text)
+    text = re.sub(r"\bna (?:pasku|paskach|tasmie)\b", " ", text)
     text = " ".join(re.sub(LIGHT_WORDS, "", text).split())
     if text in ALL_TARGETS:
         return "all"
@@ -87,6 +91,7 @@ def can_change_lights(text):
     """AI nie może zmienić opisu, negacji ani pytania o sposób działania w komendę."""
     text = request_text(text)
     if re.search(r"\b(?:nie|nigdy|jesli|jezeli|gdy|gdyby|gdybym|jak|kiedy|jutro|pozniej|potem|moze|wieczorem|rano|dopiero)\b|"
+                 r"\b(?:dlaczego|czemu|oprocz|poza(?= \w)|zamiast|bez|nastepnie|wyjatkiem)\b|"
                  r"za (?:\d+|chwile|minute|godzine)\b|o (?:godzinie |\d{1,2}:\d{2}\b)|[\"'„”]", text):
         return False
     if re.match(r"^(?:wlacz|wylacz|zapal|zgas|zaswiec)\b", text) and re.search(r"\bo \d{1,2}\b", text):
@@ -118,7 +123,8 @@ def brightness_command(text):
     target = target_from(rest)
     if not rest or target:
         return {"action": "brightness", "target": target, "value": None}
-    separated = re.fullmatch(r"(?:(.*?) )?(?:na|do) (.+)", rest)
+    # Pomijaj „na” należące do miejsca, np. „na pasku LED na półce na 40%”.
+    separated = re.fullmatch(r"(?:(.*) )?(?:na|do) (.+)", rest)
     if separated:
         label, amount = separated[1] or "", separated[2]
         try:

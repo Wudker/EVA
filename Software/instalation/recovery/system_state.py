@@ -140,8 +140,6 @@ def main(action, role):
                 managed.unlink()
             for name, (path, kind) in paths.items():
                 install_file(path, contents[name], kind)
-        if "mixer.state" in contents:
-            Path("/var/lib/ewa-recovery/mixer-loaded").unlink(missing_ok=True)
         subprocess.run(["nmcli", "connection", "reload"], check=True)
     else:
         raise ValueError("Nieznana operacja.")
