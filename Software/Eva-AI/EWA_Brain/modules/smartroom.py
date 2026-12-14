@@ -87,6 +87,8 @@ class MQTTLights:
         self.subscribed = False
         self.availability = None
         self.states = {}
+        # Keep both edges: /state can return to 0 before the waiting thread runs.
+        self.button_receipts = {}
         self.sequence = 0
         if config.get("username"):
             self.client.username_pw_set(config["username"], config.get("password", ""))
@@ -105,6 +107,7 @@ class MQTTLights:
             self.subscribed = False
             self.availability = None
             self.states.clear()
+            self.button_receipts.clear()
             if self.connected:
                 client.subscribe([(topic, 0) for topic in self.catalog.states])
             self.condition.notify_all()
@@ -121,6 +124,7 @@ class MQTTLights:
             self.connected = self.subscribed = False
             self.availability = None
             self.states.clear()
+            self.button_receipts.clear()
             self.condition.notify_all()
 
     def on_message(self, client, userdata, message):
@@ -141,6 +145,12 @@ class MQTTLights:
                         self.states.pop(item["state"], None)
             self.sequence += 1
             self.states[message.topic] = (value, self.sequence, bool(message.retain))
+            if entry["type"] == "button" and not message.retain:
+                if value == 1:
+                    self.button_receipts[key] = (self.generation, self.sequence, None)
+                elif key in self.button_receipts:
+                    generation, started, _ = self.button_receipts[key]
+                    self.button_receipts[key] = (generation, started, self.sequence)
             self.condition.notify_all()
 
     def online(self, entry):
@@ -205,6 +215,8 @@ class MQTTLights:
 
     def _entry(self, key, action, value=None):
         entry = self.catalog.entries[key]
+        if entry["type"] == "button":
+            return self._button(key, action, value)
         topic, name = entry["state"], entry["name"]
         if action == "write":
             if "set" not in entry:
@@ -255,6 +267,55 @@ class MQTTLights:
                 return reply(f"{name}. Sterownik zgłosił {description}.", "confirmed")
             return reply(f"{name}. Wysłałam polecenie. Brak nowego potwierdzenia stanu.", "sent_unconfirmed")
 
+    def _button(self, key, action, value):
+        """One publish, fresh 1→0 acknowledgement, no assumed lamp power state."""
+        entry = self.catalog.entries[key]
+        name, topic = entry["name"], entry["state"]
+        if action == "read":
+            return reply(f"{name}. Nie znam stanu światła. Sterownik porusza przyciskiem, "
+                         "ale nie mierzy, czy lampka świeci.", "unknown")
+        payload = encode_value(entry, value)
+        with self.condition:
+            self.condition.wait_for(lambda: self.connected and self.subscribed, timeout=self.timeout)
+            if not self.connected or not self.subscribed:
+                return reply("Brak połączenia z brokerem MQTT lub dostępu do subskrypcji.", "disconnected")
+            online = self.online(entry)
+            if online != "online":
+                return reply(f"{name}. Brak potwierdzonej dostępności sterownika.",
+                             "offline" if online == "offline" else "unknown")
+            previous = self.states.get(topic)
+            if previous and previous[0] == 1:
+                return reply(f"{name}. Ostatni stan serwa wskazuje trwające naciśnięcie. "
+                             "Czekam na zakończenie; nie wysyłam kolejnego impulsu.", "busy")
+            baseline, generation = self.sequence, self.generation
+
+            def accepted():
+                receipt = self.button_receipts.get(key)
+                return (receipt is not None and receipt[0] == generation and receipt[1] > baseline
+                        and self.generation == generation and self.connected
+                        and self.online(entry) == "online")
+
+            def completed():
+                return accepted() and self.button_receipts[key][2] is not None
+
+            try:
+                info = self.client.publish(entry["set"], payload, qos=0, retain=False)
+            except (ValueError, RuntimeError, OSError):
+                logging.exception("Publikacja przycisku MQTT nie powiodła się dla %s", key)
+                return reply("Błąd wysyłania impulsu. Nie ponawiam go automatycznie.", "failed")
+            if info.rc != 0:
+                return reply("Nie udało się wysłać impulsu. Nie ponawiam go automatycznie.", "failed")
+            self.condition.wait_for(lambda: completed() or not self.connected
+                                    or self.generation != generation or self.online(entry) == "offline",
+                                    timeout=self.timeout)
+            if completed():
+                return reply(f"{name}. Sterownik potwierdził cykl naciśnięcia przycisku.", "confirmed")
+            if accepted():
+                return reply(f"{name}. Sterownik rozpoczął naciśnięcie, "
+                             "ale nie potwierdził jeszcze zakończenia.", "started")
+            return reply(f"{name}. Wysłałam impuls, ale nie otrzymałam potwierdzenia. "
+                         "Nie ponawiam go automatycznie.", "sent_unconfirmed")
+
     def close(self):
         self.client.disconnect()
         self.client.loop_stop()
@@ -270,3 +331,4 @@ def load_lights(config):
     except (OSError, ValueError) as exc:
         logging.error("Nie można wczytać katalogu MQTT: %s", exc)
         return DisabledLights("Błąd katalogu MQTT na Pi 5. Sprawdź go przez instalation/mqtt_topics.py.")
+

@@ -295,6 +295,28 @@
         "unknown": "nieznany"
       },
       "light_target": "shelf"
+    },
+    "desk_lamp_button": {
+      "name": "Lampka na biurku",
+      "type": "button",
+      "aliases": [
+        "lampkę na biurku",
+        "lampki na biurku",
+        "lampka biurkowa",
+        "lampkę biurkową",
+        "lampki biurkowej",
+        "lampka na biurko",
+        "lampkę na biurko",
+        "przycisk lampki na biurku",
+        "przycisk lampki biurkowej",
+        "lampka",
+        "lampkę",
+        "lampki",
+        "światło na biurku",
+        "światła na biurku"
+      ],
+      "set": "smartroom/workshop/lamp/set",
+      "state": "smartroom/workshop/lamp/state"
     }
   }
 }

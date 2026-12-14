@@ -52,7 +52,8 @@ def request_text(text):
     text = re.sub(r"^(?:czy )?(?:mozesz|moglabys|moglbys)\s+", "", text)
     text = re.sub(r"^prosze(?: cie)?[ ,]+", "", text)
     infinitives = {"wlaczyc": "wlacz", "wylaczyc": "wylacz", "zapalic": "zapal", "zgasic": "zgas",
-                   "ustawic": "ustaw", "rozjasnic": "rozjasnij", "przyciemnic": "przyciemnij"}
+                   "ustawic": "ustaw", "rozjasnic": "rozjasnij", "przyciemnic": "przyciemnij",
+                   "przelaczyc": "przelacz", "nacisnac": "nacisnij", "wcisnac": "wcisnij"}
     first, space, rest = text.partition(" ")
     text = infinitives.get(first, first) + space + rest
     text = re.sub(r"\b(?:poziom (?:oswietlenia|swiatla|jasnosci)|natezenie(?: oswietlenia|swiatla)?|intensywnosc(?: oswietlenia)?)\b", "jasnosc", text)
@@ -96,11 +97,11 @@ def can_change_lights(text):
         return False
     if re.match(r"^(?:wlacz|wylacz|zapal|zgas|zaswiec)\b", text) and re.search(r"\bo \d{1,2}\b", text):
         return False
-    if len(re.findall(r"\b(?:wlacz|wylacz|zapal|zgas|ustaw|rozjasnij|przyciemnij|sciemnij)\b", text)) > 1:
+    if len(re.findall(r"\b(?:wlacz|wylacz|zapal|zgas|ustaw|rozjasnij|przyciemnij|sciemnij|przelacz|nacisnij|wcisnij)\b", text)) > 1:
         return False
     return bool(re.match(r"^(?:wlacz|wylacz|zapal|zgas|zaswiec|odpal|uruchom|ustaw|zmien|"
                          r"rozjasnij|przyciemnij|sciemnij|zwieksz|zmniejsz|podswietl|oswietl|"
-                         r"rozswietl|daj|zrob|(?:troche )?(?:jasniej|ciemniej))\b", text))
+                         r"rozswietl|daj|zrob|przelacz|nacisnij|wcisnij|(?:troche )?(?:jasniej|ciemniej))\b", text))
 
 
 def percent_from(text):
@@ -282,3 +283,4 @@ def command_description(command):
     if action == "adjust_brightness":
         return f"{'zwiększyć' if value >= 0 else 'zmniejszyć'} jasność LED-ów {label} o {abs(value)} punktów procentowych"
     return f"sprawdzić stan LED-ów {label}"
+

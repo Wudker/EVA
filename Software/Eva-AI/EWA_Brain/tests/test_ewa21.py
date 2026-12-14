@@ -109,15 +109,16 @@ class VoiceAndTopics(unittest.TestCase):
         self.assertEqual(len(self.client.published), count)
 
     def test_catalog_completeness_and_read_only_status(self):
-        self.assertEqual(len(self.catalog.states), 15)
-        self.assertEqual(len([v for v in self.catalog.entries.values() if 'set' in v]), 13)
+        self.assertEqual(len(self.catalog.states), 16)
+        self.assertEqual(len([v for v in self.catalog.entries.values() if 'set' in v]), 14)
         for entry in self.catalog.entries.values():
             key = self.catalog.states[entry["state"]]
-            v = {"switch": "1", "level": "150", "rgb": "CC3300", "integer": "3",
+            v = {"button": "0", "switch": "1", "level": "150", "rgb": "CC3300", "integer": "3",
                  "enum": "online" if key == "controller" else "rainbow"}[entry["type"]]
             self.client.message(entry["state"], v)
             with self.subTest(key=key):
-                self.assertEqual(self.brain.handle("odczytaj " + entry["name"])["device_status"], "reported")
+                self.assertEqual(self.brain.handle("odczytaj " + entry["name"])["device_status"],
+                                 "unknown" if entry["type"] == "button" else "reported")
         self.assertFalse(self.client.published)
 
     def test_last_effect_is_protected_when_all_other_states_are_known(self):
@@ -134,21 +135,21 @@ class VoiceAndTopics(unittest.TestCase):
         self.assertEqual(len(self.catalog.states), 18)
         self.brain.handle("włącz wszystkie światła")
         self.assertEqual(len(self.client.published), 2)
-        for phrase, topic in (("włącz lampę warsztatową", "lamp"), ("włącz główne światło", "main_light"),
+        for phrase, topic in (("włącz główne światło", "main_light"),
                               ("włącz dodatkowy pasek LED", "led_strip")):
             self.assertEqual(self.brain.handle(phrase)["device_status"], "confirmed")
             self.assertEqual(self.client.published[-1][0], "smartroom/workshop/" + topic + "/set")
 
     def test_json_controls_payloads_devices_and_groups(self):
         self.extra.write_text(json.dumps({"version": 1, "entries": {
-            "desk": {"name": "Lampka biurkowa", "aliases": ["lampkę biurkową"], "type": "switch",
+            "desk": {"name": "Lampka dodatkowa", "aliases": ["lampkę dodatkową"], "type": "switch",
                      "set": "other/desk/set", "state": "other/desk/state", "payloads": {"0": "OFF", "1": "ON"},
                      "light_target": "desk", "light_role": "power"},
             "sensor": {"name": "Temperatura pokoju", "type": "number", "unit": "°C",
                        "min": -20, "max": 80, "state": "other/temp"}
         }}))
         self.start()
-        self.assertEqual(self.brain.handle("włącz lampkę biurkową")["device_status"], "confirmed")
+        self.assertEqual(self.brain.handle("włącz lampkę dodatkową")["device_status"], "confirmed")
         self.assertEqual(self.client.published[-1][:2], ("other/desk/set", "ON"))
         self.brain.handle("zgaś wszystkie światła")
         self.assertEqual(self.client.published[-1][:2], ("other/desk/set", "OFF"))
@@ -169,3 +170,4 @@ class VoiceAndTopics(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

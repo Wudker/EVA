@@ -12,7 +12,7 @@ from .mqtt_phrases import COLORS, color_value, light_phrase
 from .light_commands import can_change_lights, normalize, percent_from, raw_brightness, request_text
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "mqtt_topics.json"
-KINDS = {"switch", "level", "integer", "number", "rgb", "enum"}
+KINDS = {"switch", "button", "level", "integer", "number", "rgb", "enum"}
 KEY = re.compile(r"[a-z][a-z0-9_]{0,79}")
 TOPIC = re.compile(r"[^\s+#/\x00-\x1f]+(?:/[^\s+#/\x00-\x1f]+)*")
 READ = r"(?:odczytaj|podaj|sprawdz|pokaz)(?: (?:stan|wartosc))?|stan|status|jaki jest|jaka jest|jaki|jaka|ile wynosi|czy dziala|czy jest wlaczon[aye]|czy jest aktywn[aye]"
@@ -36,6 +36,8 @@ def finite(value):
 def decode_value(entry, payload):
     """Kanoniczna wartość otrzymana od urządzenia. Błędne dane nie zmieniają stanu."""
     kind = entry["type"]
+    if kind == "button" and payload in ("0", "1"):
+        return int(payload)
     if kind == "rgb" and re.fullmatch(r"#?[0-9a-fA-F]{6}", payload):
         return payload.lstrip("#").upper()
     if kind == "enum" and payload in entry["values"]:
@@ -56,6 +58,10 @@ def decode_value(entry, payload):
 
 def encode_value(entry, value):
     """Sprawdź wartość logiczną i wybierz dokładny payload z pliku JSON."""
+    if entry["type"] == "button":
+        if type(value) is not int or value != 1:
+            raise ValueError("Przycisk wymaga pojedynczego impulsu 1; reset wykonuje sterownik.")
+        return "1"
     if entry["type"] == "switch":
         if type(value) is not int or value not in (0, 1):
             raise ValueError("Przełącznik wymaga 0 lub 1.")
@@ -65,6 +71,8 @@ def encode_value(entry, value):
 
 def spoken_value(entry, value):
     kind = entry["type"]
+    if kind == "button":
+        return "cykl naciśnięcia trwa" if value else "cykl naciśnięcia zakończony"
     if kind == "switch":
         return "włączone" if value else "wyłączone"
     if kind == "level":
@@ -78,6 +86,10 @@ def spoken_value(entry, value):
 
 def user_value(entry, text):
     kind = entry["type"]
+    if kind == "button":
+        if text in ("1", "jeden"):
+            return 1
+        raise ValueError("Przycisk przyjmuje tylko impuls 1.")
     if kind == "level":
         return raw_brightness(percent_from(text))
     if kind == "rgb":
@@ -139,6 +151,8 @@ class TopicCatalog:
                     }):
                 raise ValueError(f"Niepoprawny wpis MQTT {key}.")
             target = entry.get("light_target")
+            if entry["type"] == "button" and ("set" not in entry or "light_target" in entry):
+                raise ValueError(f"Przycisk {key} wymaga set i nie może należeć do grupy świateł.")
             if "light_target" in entry and (not isinstance(target, str) or not KEY.fullmatch(target) or target == "all"):
                 raise ValueError(f"Nieznany obwód LED w {key}.")
             role = entry.get("light_role")
@@ -209,7 +223,17 @@ class TopicCatalog:
         request = re.fullmatch(r"(?:" + READ + r") (.+)", text)
         question = re.fullmatch(r"czy (.+?) (?:jest|sa) (?:wlaczon[aye]|wylaczon[aye]|aktywn[aye]|online|offline)", text)
         setting = re.fullmatch(r"(?:ustaw|zmien) (.+) na (.+)", text)
-        switch = re.fullmatch(r"(wlacz|wylacz|zapal|zgas|uruchom) (.+)", text)
+        switch = re.fullmatch(r"(wlacz|wylacz|zapal|zgas|uruchom|zaswiec|odpal)(?: mi)? (.+)", text)
+        press = re.fullmatch(r"(?:przelacz|nacisnij|wcisnij)(?: mi)? (.+)", text)
+        shining = re.fullmatch(r"czy (?:(.+?) (?:swieci|jest zapalon[ay])|swieci (.+))", text)
+        if shining:
+            key = self.aliases.get(shining[1] or shining[2])
+            if key and self.entries[key]["type"] == "button":
+                return {"action": "read", "key": key}
+        if press and can_change_lights(text):
+            key = self.aliases.get(press[1])
+            if key and self.entries[key]["type"] == "button":
+                return {"action": "write", "key": key, "value": 1}
         if request or question:
             name = (request or question)[1]
             if name in self.aliases:
@@ -232,12 +256,15 @@ class TopicCatalog:
                         return raw
                 if "set" not in entry:
                     return {"error": f"{entry['name']} obsługuje tylko odczyt."}
+                if switch and entry["type"] == "button":
+                    return {"error": "Nie znam stanu światła tej lampki. Mogę nacisnąć jej przycisk. "
+                            "Użyj komendy „przełącz” z nazwą lampki."}
                 if switch and entry["type"] != "switch":
                     return {"error": f"Podaj wartość dla pozycji {entry['name']}."}
                 try:
                     value = user_value(entry, amount)
                 except ValueError:
-                    detail = {"level": "0–100 procent", "rgb": "nazwę koloru albo sześć cyfr RGB",
+                    detail = {"button": "1, aby wykonać jedno naciśnięcie", "level": "0–100 procent", "rgb": "nazwę koloru albo sześć cyfr RGB",
                               "switch": "0 albo 1", "enum": ", ".join(entry.get("values", {}))}.get(entry["type"])
                     if detail is None:
                         detail = f"wartość od {entry['min']} do {entry['max']} {entry.get('unit', '')}".strip()
@@ -249,6 +276,7 @@ class TopicCatalog:
         # Nie pozwól, aby np. „wyłącz efekt tęczy jutro” stało się zwykłym „wyłącz półkę”.
         specific = (re.search(r"\b(?:kolor\w*|efekt\w*|oddychania|sterownik\w*)\b", text)
                     or any(f" {name} " in f" {text} " for name in self.special_names))
-        if specific and re.search(r"\b(?:wlacz|wylacz|zgas|zapal|ustaw|zmien|podaj|odczytaj|sprawdz|uruchom)\b", text):
+        if specific and re.search(r"\b(?:wlacz|wylacz|zgas|zapal|zaswiec|odpal|ustaw|zmien|podaj|odczytaj|sprawdz|uruchom|przelacz|nacisnij|wcisnij)\b", text):
             return {"error": "Podaj jedno pełne polecenie z nazwą z katalogu, np. „odczytaj aktualny efekt”."}
         return None
+
