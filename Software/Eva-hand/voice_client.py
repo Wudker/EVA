@@ -17,6 +17,7 @@ import urllib.request
 import uuid
 import wave
 from pathlib import Path
+import voice_status
 
 from pi5_start import StartupError, start_services
 from wake_input import BLOCK, WakeError, capture_question, microphone, wait_for_question, without_wake
@@ -200,6 +201,7 @@ def handle_text(text: str, args) -> bool:
         print("Usłyszałam tylko urywek. Powtórz proszę polecenie.", flush=True)
         return False
     print("Czekam na odpowiedź Pi 5...", flush=True)
+    voice_status.report("thinking")
     start = time.monotonic()
     result = ask_brain(args.server, text, args.session, args.timeout)
     print("E.W.A.:", result["text"], flush=True)
@@ -219,8 +221,10 @@ def handle_text(text: str, args) -> bool:
     show_ai_timings(result)
     if args.speak:
         try:
+            voice_status.report("speaking")
             say(result.get("speech_text") or result["text"], args)
         except SpeechError as exc:
+            voice_status.report("error", str(exc))
             print(f"Błąd głośnika: {exc}. Odpowiedź tekstowa jest powyżej; pytania nie wysyłam ponownie.",
                   file=sys.stderr, flush=True)
             return False
@@ -331,7 +335,16 @@ def parse_args(argv=None):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    voice_status.configure()
+    voice_status.report("starting")
+    audio_lock = None
     try:
+        if not any((args.list_outputs, args.list_devices, args.check, args.tts_test,
+                    args.text is not None, args.wav is not None)):
+            try:
+                audio_lock = voice_status.microphone_lock(ROOT / ".voice-client.lock")
+            except RuntimeError as exc:
+                raise ClientError(str(exc)) from exc
         if args.list_outputs:
             if not shutil.which("aplay"):
                 raise ClientError("Brakuje aplay. Zainstaluj pakiet alsa-utils.")
@@ -393,6 +406,8 @@ def main(argv=None) -> int:
             try:
                 capture = capture_question(args.device, args.seconds, model, recognizer_factory)
             except (WakeError, OSError) as exc:
+                if voice_status.managed():
+                    raise ClientError(f"Nie można uruchomić mikrofonu lub wybudzania: {exc}") from exc
                 print(f"Wybudzanie głosem niedostępne: {exc} Przechodzę na Enter.", file=sys.stderr, flush=True)
                 break
             if capture is None:
@@ -405,6 +420,7 @@ def main(argv=None) -> int:
                     return 1
                 continue
             print("Rozpoznaję mowę...", flush=True)
+            voice_status.report("recognizing")
             started = time.monotonic()
             text = transcribe_blocks((pcm[i:i + 4 * BLOCK] for i in range(0, len(pcm), 4 * BLOCK)),
                                      model, recognizer_factory)
@@ -412,6 +428,7 @@ def main(argv=None) -> int:
             try:
                 ok = handle_text(without_wake(text) if by_voice else text, args)
             except ClientError as exc:
+                voice_status.report("error", str(exc))
                 print("Błąd:", exc, file=sys.stderr, flush=True)
                 ok = False
             if args.once:
@@ -451,10 +468,15 @@ def main(argv=None) -> int:
         print("\nZakończono.", flush=True)
         return 130
     except (ClientError, SpeechError, StartupError) as exc:
+        voice_status.report("error", str(exc))
         print("Błąd:", exc, file=sys.stderr, flush=True)
         return 1
+    finally:
+        if audio_lock is not None:
+            audio_lock.close()
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 

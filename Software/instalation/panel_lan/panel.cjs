@@ -5,7 +5,7 @@ const { isIPv4 } = require("node:net");
 
 const host = "192.168.0.34:1880";
 const origin = "http://" + host;
-const routes = new Set(["GET /ewa", "GET /ewa/data", "POST /ewa/set"]);
+const routes = new Set(["GET /ewa", "GET /ewa/data", "POST /ewa/set", "GET /ewa/voice", "POST /ewa/voice"]);
 const homeIP = ip => isIPv4(ip) && ip.startsWith("192.168.0.") &&
     !["0", "34", "255"].includes(ip.split(".")[3]);
 
@@ -46,16 +46,22 @@ function panel(allowed, port = 1880) {
             let body;
             if (post) {
                 try {
-                    const {key, value} = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-                    if (typeof key !== "string" || typeof value !== "string") throw Error();
-                    body = Buffer.from(JSON.stringify({key, value}));
+                    const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+                    if (req.url === "/ewa/voice") {
+                        if (!input || !["start", "stop", "listen"].includes(input.action)) throw Error();
+                        body = Buffer.from(JSON.stringify({action:input.action}));
+                    } else {
+                        const {key, value} = input;
+                        if (typeof key !== "string" || typeof value !== "string") throw Error();
+                        body = Buffer.from(JSON.stringify({key, value}));
+                    }
                 } catch { return fail(400, "Sprawdź polecenie."); }
             }
             const headers = post ? {"X-EWA": "panel", "Content-Type": "application/json", "Content-Length": body.length} : {};
             const unavailable = () => fail(502, "Panel Node-RED nie odpowiada. Odśwież za chwilę.");
             const up = http.request({host:"127.0.0.1", port, path:req.url, method:req.method, headers, agent:false}, reply => {
                 const type = req.url === "/ewa" ? "text/html" : "application/json";
-                if (![200, 202, 400, 403, 409].includes(reply.statusCode) ||
+                if (![200, 202, 400, 403, 409, 503].includes(reply.statusCode) ||
                     reply.headers["content-type"]?.split(";")[0].toLowerCase() !== type) {
                     reply.resume();
                     return unavailable();
@@ -84,3 +90,4 @@ if (require.main === module) {
     setInterval(() => { if (Date.now() - last > 60000) server.close(); }, 15000).unref();
 }
 module.exports = {panel, access};
+

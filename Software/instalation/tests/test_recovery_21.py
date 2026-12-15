@@ -133,11 +133,11 @@ const write = (key,value,headers={"x-ewa":"panel"})=>fn({req:{method:"POST",head
 const entries = read().entries;
 assert.equal(write("bed_color","FF0000")[0].statusCode,409);
 for(const [k,e] of Object.entries(entries)){
-    const payload={rgb:"FFC864",level:"90",switch:k==="shelf_comet"?"1":"0",integer:"6",
+    const payload={button:"0",rgb:"FFC864",level:"90",switch:k==="shelf_comet"?"1":"0",integer:"6",
                    enum:k==="controller"?"online":"rainbow"}[e.type];
     assert.equal(fn({topic:e.state,payload,retain:true},ctx),null);
 }
-assert.equal(Object.keys(read().states).length,15);
+assert.equal(Object.keys(read().states).length,Object.keys(entries).length);
 assert.deepEqual(write("bed_color","#a12123")[1], {topic:entries.bed_color.set,payload:"A12123",retain:false,qos:0});
 assert.equal(write("bed_power","0",{})[0].statusCode,403);
 for(const [k,v] of [["bed_color","#aa00"],["bed_period","11"],["bed_power","true"],["controller","online"],
@@ -176,3 +176,4 @@ assert.deepEqual(read().states,{});
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -53,6 +53,18 @@ def build(catalog):
         func=router, outputs=2, initialize='context.set("states", {}); context.set("connected", false);', libs=[])
     add("reply", "http response", "Odpowiedź", 800, 100, statusCode="", headers={})
     add("publish", "mqtt out", "Wyślij polecenie", 800, 320, broker=broker, topic="", qos="0", retain="false")
+    for method in ("get", "post"):
+        add("voice/" + method, "http in", "Nasłuch " + method.upper(), 180, 940 if method == "get" else 980,
+            ["voice/router"], url="/ewa/voice", method=method, upload=False, swaggerDoc="")
+    add("voice/router", "function", "Polecenia nasłuchu", 470, 960, ["reply", "voice/http"],
+        func=(HERE / "voice_router.js").read_text(encoding="utf-8"), outputs=2, libs=[])
+    add("voice/http", "http request", "Klient głosowy na Pi 3", 740, 960, ["voice/reply"],
+        method="use", ret="obj", paytoqs="ignore", url="http://127.0.0.1:8765/control", tls="",
+        persist=False, proxy="", insecureHTTPParser=False, authType="", senderr=True, headers=[])
+    add("voice/reply", "function", "Stan nasłuchu", 980, 960, ["reply"],
+        func=(HERE / "voice_reply.js").read_text(encoding="utf-8"), outputs=1, libs=[])
+    add("voice/error", "catch", "Brak usługi głosowej", 740, 1020, ["voice/reply"],
+        scope=[uid("voice/http")], uncaught=False)
     return nodes
 
 
@@ -83,3 +95,4 @@ if __name__ == "__main__":
     parser.add_argument("--managed", action="store_true")
     args = parser.parse_args()
     write_output(args.output, build(TopicCatalog(args.catalog)), args.managed)
+

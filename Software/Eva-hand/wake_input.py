@@ -12,6 +12,7 @@ import time
 from array import array
 from collections import deque
 from contextlib import contextmanager
+import voice_status
 
 RATE = 16000
 BLOCK = 3200  # 100 ms, 16-bit mono
@@ -133,6 +134,10 @@ def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print
     by_voice = False
     last_audio = time.monotonic()
     while True:
+        if voice_status.take_trigger() and command is None:
+            command = QuestionAudio(seconds, background)
+            voice_status.report("recording")
+            announce("Mów teraz.", flush=True)
         timeout = 1
         if command is not None:
             remaining = command.deadline - time.monotonic()
@@ -146,6 +151,7 @@ def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print
                 return None
             if command is None and not line.strip():
                 command = QuestionAudio(seconds, background)
+                voice_status.report("recording")
                 announce("Mów teraz.", flush=True)
             elif command is None:
                 announce("Naciśnij Enter albo powiedz „Ewa”.", flush=True)
@@ -168,6 +174,7 @@ def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print
                 background.append(pcm_power(block))
                 continue
             command, by_voice = QuestionAudio(seconds, background), True
+            voice_status.report("recording")
             block = tail
             announce("Słucham.", flush=True)
         if command.feed(block):
@@ -178,14 +185,17 @@ def wait_for_question(audio, errors, detector, seconds, keyboard, announce=print
 
 
 def capture_question(device, seconds, model, factory):
+    voice_status.take_trigger()  # Never queue a panel click across an earlier utterance.
     try:
         detector = WakeDetector(model, factory)
     except Exception as exc:
         raise WakeError(f"Nie udało się uruchomić detektora Vosk: {exc}") from exc
     with microphone(device) as (audio, errors):
         print('Powiedz „Ewa” lub wciśnij Enter. q + Enter kończy program.', flush=True)
-        return wait_for_question(audio, errors, detector, seconds, sys.stdin)
+        voice_status.report("waiting")
+        return wait_for_question(audio, errors, detector, seconds, None if voice_status.managed() else sys.stdin)
 
 
 def without_wake(text):
     return re.sub(r"^(?:(?:hej\s+)?(?:ewa|eva)\b[\s,!.?-]*)+", "", text.strip(), flags=re.IGNORECASE)
+
