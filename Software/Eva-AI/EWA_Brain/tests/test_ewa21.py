@@ -70,7 +70,7 @@ class VoiceAndTopics(unittest.TestCase):
         for text in ("dlaczego zgaś wszystkie światła", "nie zgaś wszyskie świata",
                      "co by było gdybyś zgasiła wszystkie światła", "wyłącz wszyskie świata jutro",
                      "włącz wszystkie światła poza półką", "ustaw kolor przy łóżku na RGB 256 0 0",
-                     "ustaw kolor przy łóżku i na półce na biały", "ustaw półkę na niebiesko",
+                     "ustaw kolor przy łóżku i na półce na biały", "ustaw półkę na niebiesko jutro",
                      "wyłącz efekt tęczy za trzy minuty", "ustaw kolor przy łóżku na niebieski i zgaś półkę"):
             with self.subTest(text=text):
                 self.brain.handle(text)
@@ -109,12 +109,12 @@ class VoiceAndTopics(unittest.TestCase):
         self.assertEqual(len(self.client.published), count)
 
     def test_catalog_completeness_and_read_only_status(self):
-        self.assertEqual(len(self.catalog.states), 16)
-        self.assertEqual(len([v for v in self.catalog.entries.values() if 'set' in v]), 14)
+        self.assertEqual(len(self.catalog.states), 24)
+        self.assertEqual(len([v for v in self.catalog.entries.values() if 'set' in v]), 18)
         for entry in self.catalog.entries.values():
             key = self.catalog.states[entry["state"]]
-            v = {"button": "0", "switch": "1", "level": "150", "rgb": "CC3300", "integer": "3",
-                 "enum": "online" if key == "controller" else "rainbow"}[entry["type"]]
+            v = {"button": "0", "switch": "1", "level": "150", "rgb": "CC3300", "integer": "90" if key == "lamp_angle" else "3",
+                 "enum": "online" if "online" in entry.get("values", {}) else "RGB" if key.endswith("_order") else "rainbow"}[entry["type"]]
             self.client.message(entry["state"], v)
             with self.subTest(key=key):
                 self.assertEqual(self.brain.handle("odczytaj " + entry["name"])["device_status"],
@@ -132,7 +132,7 @@ class VoiceAndTopics(unittest.TestCase):
     def test_optional_second_controller_is_not_part_of_all(self):
         self.extra.write_bytes(DEFAULT_FILE.with_name("mqtt_scheme.example.json").read_bytes())
         self.start()
-        self.assertEqual(len(self.catalog.states), 18)
+        self.assertEqual(len(self.catalog.states), 26)
         self.brain.handle("włącz wszystkie światła")
         self.assertEqual(len(self.client.published), 2)
         for phrase, topic in (("włącz główne światło", "main_light"),

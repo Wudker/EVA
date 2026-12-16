@@ -14,6 +14,7 @@ from contextlib import closing
 from difflib import SequenceMatcher
 from pathlib import Path
 from .calculator import calculate
+from .led_scenes import parse_scene
 from .smartroom import DEFAULT_CATALOG, DisabledLights, parse_command, target_from
 from .weather import Weather, weather_intent
 from .github_reader import GitHubReader, github_request
@@ -486,7 +487,15 @@ class Brain:
                                           "Wykonanie poleceń sprzętowych potwierdza kod serwera.")
                     else:
                         clear_pending(db, session_id)
-            local = self._local_request(text)
+            scene = parse_scene(text)
+            if scene and "error" in scene:
+                local = {"source":"mqtt", "type":"clarify", "text":scene["error"]}
+            elif scene:
+                local = self.lights.execute(scene)
+                if scene["scene"]["target"] != "both":
+                    local = {**local, "light_target":scene["scene"]["target"]}
+            else:
+                local = self._local_request(text)
             if local is not None:
                 if pending:
                     clear_pending(db, session_id)

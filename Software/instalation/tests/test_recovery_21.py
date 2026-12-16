@@ -133,8 +133,8 @@ const write = (key,value,headers={"x-ewa":"panel"})=>fn({req:{method:"POST",head
 const entries = read().entries;
 assert.equal(write("bed_color","FF0000")[0].statusCode,409);
 for(const [k,e] of Object.entries(entries)){
-    const payload={button:"0",rgb:"FFC864",level:"90",switch:k==="shelf_comet"?"1":"0",integer:"6",
-                   enum:k==="controller"?"online":"rainbow"}[e.type];
+    const payload={button:"0",rgb:"FFC864",level:"90",switch:k==="shelf_comet"?"1":"0",integer:k==="lamp_angle"?"90":"6",
+                   enum:k.endsWith("controller")?"online":k.endsWith("_order")?"RGB":"rainbow"}[e.type];
     assert.equal(fn({topic:e.state,payload,retain:true},ctx),null);
 }
 assert.equal(Object.keys(read().states).length,Object.keys(entries).length);

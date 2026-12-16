@@ -53,17 +53,18 @@ def build(catalog):
         func=router, outputs=2, initialize='context.set("states", {}); context.set("connected", false);', libs=[])
     add("reply", "http response", "Odpowiedź", 800, 100, statusCode="", headers={})
     add("publish", "mqtt out", "Wyślij polecenie", 800, 320, broker=broker, topic="", qos="0", retain="false")
+    voice_y = 300 + 40 * len(catalog.entries)
     for method in ("get", "post"):
-        add("voice/" + method, "http in", "Nasłuch " + method.upper(), 180, 940 if method == "get" else 980,
+        add("voice/" + method, "http in", "Nasłuch " + method.upper(), 180, voice_y if method == "get" else voice_y + 40,
             ["voice/router"], url="/ewa/voice", method=method, upload=False, swaggerDoc="")
-    add("voice/router", "function", "Polecenia nasłuchu", 470, 960, ["reply", "voice/http"],
+    add("voice/router", "function", "Polecenia nasłuchu", 470, voice_y + 20, ["reply", "voice/http"],
         func=(HERE / "voice_router.js").read_text(encoding="utf-8"), outputs=2, libs=[])
-    add("voice/http", "http request", "Klient głosowy na Pi 3", 740, 960, ["voice/reply"],
+    add("voice/http", "http request", "Klient głosowy na Pi 3", 740, voice_y + 20, ["voice/reply"],
         method="use", ret="obj", paytoqs="ignore", url="http://127.0.0.1:8765/control", tls="",
         persist=False, proxy="", insecureHTTPParser=False, authType="", senderr=True, headers=[])
-    add("voice/reply", "function", "Stan nasłuchu", 980, 960, ["reply"],
+    add("voice/reply", "function", "Stan nasłuchu", 980, voice_y + 20, ["reply"],
         func=(HERE / "voice_reply.js").read_text(encoding="utf-8"), outputs=1, libs=[])
-    add("voice/error", "catch", "Brak usługi głosowej", 740, 1020, ["voice/reply"],
+    add("voice/error", "catch", "Brak usługi głosowej", 740, voice_y + 80, ["voice/reply"],
         scope=[uid("voice/http")], uncaught=False)
     return nodes
 

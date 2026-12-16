@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 import uuid
+from .led_scenes import TOPIC as SCENES
 
 from .light_commands import normalize, parse_command, target_from, raw_brightness
 
@@ -81,6 +82,7 @@ class MQTTLights:
         self.generation = 0
         self.client = client if client is not None else mqtt_client()
         self.timeout = timeout
+        self.scene_id = self.scene_ack = None
         self.command_lock = threading.Lock()
         self.condition = threading.Condition()
         self.connected = False
@@ -109,7 +111,7 @@ class MQTTLights:
             self.states.clear()
             self.button_receipts.clear()
             if self.connected:
-                client.subscribe([(topic, 0) for topic in self.catalog.states])
+                client.subscribe([(topic, 0) for topic in self.catalog.states] + [(SCENES + "/ack", 0)])
             self.condition.notify_all()
 
     def on_subscribe(self, client, userdata, mid, reasons, properties=None):
@@ -128,6 +130,19 @@ class MQTTLights:
             self.condition.notify_all()
 
     def on_message(self, client, userdata, message):
+        if message.topic == SCENES + "/ack":
+            if message.retain or len(message.payload) > 128:
+                return
+            try:
+                data = json.loads(message.payload.decode("ascii"))
+            except (UnicodeError, ValueError):
+                return
+            with self.condition:
+                if (self.scene_id and isinstance(data, dict) and data.get("id") == self.scene_id
+                        and isinstance(data.get("ok"), bool)):
+                    self.scene_ack = data["ok"]
+                    self.condition.notify_all()
+            return
         key = self.catalog.states.get(message.topic)
         if key is None or len(message.payload) > 128:
             return
@@ -156,6 +171,11 @@ class MQTTLights:
     def online(self, entry):
         key = entry.get("online")
         if key is None:
+            # Older DeskLamp firmware did not publish availability.
+            if entry is self.catalog.entries.get("desk_lamp_button"):
+                lamp = self.catalog.entries.get("lamp_controller", {})
+                if self.states.get(lamp.get("state"), (None,))[0] == "offline":
+                    return "offline"
             return "online"
         state = self.states.get(self.catalog.entries[key]["state"])
         return state[0] if state else None
@@ -163,6 +183,8 @@ class MQTTLights:
     def execute(self, command):
         action = command["action"]
         with self.command_lock:
+            if action == "scene":
+                return self._scene(command["scene"])
             if action in ("read", "write"):
                 key = command.get("key")
                 if key not in self.catalog.entries:
@@ -187,6 +209,36 @@ class MQTTLights:
         summary = reply(" ".join(item["text"] for item in results.values()),
                         next(iter(statuses)) if len(statuses) == 1 else "partial")
         return {**summary, "devices": results}
+
+    def _scene(self, scene):
+        with self.condition:
+            self.condition.wait_for(lambda: self.connected and self.subscribed and
+                                    self.availability in ("online", "offline"), timeout=self.timeout)
+            if not self.connected or not self.subscribed or self.availability != "online":
+                return reply("Nie mam połączenia ze sterownikiem LED.", "offline")
+            self.scene_id = uuid.uuid4().hex
+            self.scene_ack = None
+            generation = self.generation
+            try:
+                payload = json.dumps({**scene, "id": self.scene_id}, separators=(",", ":"))
+                info = self.client.publish(SCENES + "/set", payload, qos=0, retain=False)
+                if info.rc:
+                    return reply("Nie udało się wysłać sceny LED.", "failed")
+                self.condition.wait_for(lambda: self.scene_ack is not None or not self.connected
+                                        or generation != self.generation or self.availability != "online",
+                                        timeout=self.timeout)
+                if (self.scene_ack is None or generation != self.generation or not self.connected
+                        or self.availability != "online"):
+                    return reply("Nie dostałam potwierdzenia sceny od sterownika.", "sent_unconfirmed")
+                if not self.scene_ack:
+                    return reply("Sterownik odrzucił ustawienia sceny.", "rejected")
+                if scene["effect"] == "sleep":
+                    return reply("Dobranoc. Śpij dobrze.", "confirmed")
+                return reply("Sterownik przyjął scenę.", "confirmed")
+            except (ValueError, RuntimeError, OSError):
+                return reply("Błąd wysyłania sceny.", "failed")
+            finally:
+                self.scene_id = None
 
     def _legacy(self, target, action, value):
         roles = self.catalog.roles.get(target, {})
@@ -241,17 +293,27 @@ class MQTTLights:
             if online is None:
                 return reply(f"{name}. Czekam na informację o dostępności sterownika.", "unknown")
             description = spoken_value(entry, value)
-            if previous and previous[0] == value:
+            if key == "lamp_angle" and self.states.get("smartroom/workshop/lamp/state", (None,))[0] == 1:
+                return reply("Poczekaj na powrót ramienia lampki.", "busy")
+            if previous and previous[0] == value and entry["type"] != "rgb":
                 return reply(f"{name}. Ostatni zgłoszony stan już odpowiada ustawieniu {description}.", "reported")
             if value == 0 and entry.get("keep_one") and previous and previous[0] == 1:
                 others = (self.catalog.entries[k]["state"] for k in self.catalog.groups[entry["keep_one"]] if k != key)
                 if all(self.states.get(t, (None,))[0] == 0 for t in others):
                     return reply(f"{name}. Najpierw włącz inny efekt. Jeden musi pozostać aktywny.", "rejected")
+            # A repeated colour command exits a running animation even with the same base colour.
             baseline, generation = self.sequence, self.generation
+            target = entry.get("light_target")
+            mode_topic = self.catalog.entries.get(str(target) + "_current", {}).get("state")
+            same_color = entry["type"] == "rgb" and previous and previous[0] == value
 
             def confirmed():
                 state = self.states.get(topic)
-                return (state is not None and state[0] == value and state[1] > baseline and not state[2]
+                mode = self.states.get(mode_topic)
+                fresh = state and state[1] > baseline and not state[2]
+                if same_color and mode and mode[0] == "solid" and mode[1] > baseline and not mode[2]:
+                    fresh = True
+                return (state is not None and state[0] == value and fresh
                         and self.generation == generation and self.connected and self.online(entry) == "online")
 
             try:

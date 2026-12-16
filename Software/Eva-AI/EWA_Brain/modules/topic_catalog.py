@@ -104,6 +104,8 @@ def user_value(entry, text):
         text = next((key for key, label in entry["values"].items() if text in (normalize(label), normalize(key))), text)
     elif kind in ("integer", "number"):
         unit = entry.get("unit", "")
+        if unit == "°":
+            text = re.sub(r"\s*stop(?:ni|ien|nie|nia)$", "", text)
         suffix = r"(?:s|sekund(?:a|e|y)?)" if unit == "s" else re.escape(normalize(unit))
         if suffix:
             text = re.sub(r"\s*" + suffix + "$", "", text).strip()

@@ -2,41 +2,131 @@
 <html lang="pl">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SmartRoom · E.W.A. 2.1</title>
+<meta name="color-scheme" content="light dark">
+<title>SmartRoom · E.W.A.</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17283c;font:16px/1.45 system-ui,sans-serif}
-main{width:min(980px,94%);margin:32px auto}header,.row,.tools,.lead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header,.row,.lead{justify-content:space-between}h1{font-size:clamp(28px,5vw,44px);line-height:1.2;letter-spacing:-.04em;margin:4px 0}
-small{font-size:12px;letter-spacing:.13em;color:#52637c;font-weight:700}
-#net{padding:7px 12px;border-radius:20px;background:#ffe8ce;color:#8e4518;font-weight:650;font-size:14px}
-#net.ok{background:#d7f0e7;color:#106349}#note{margin:12px 0;color:#465977;font-size:14px;min-height:22px}
-#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
-section{background:white;border-radius:18px;border:1px solid #dfe5ec;overflow:hidden;padding:0 20px}
-h2{font-size:19px;margin:17px 0}.row{padding:14px 0;border-top:1px solid #e6eaef}
-.lead{flex:1;min-width:145px;display:block}b{display:block;font-size:15px;overflow-wrap:anywhere}
-output{font-size:14px;color:#52637c;overflow-wrap:anywhere}button,input,select{font:inherit;min-height:39px;border:1px solid #c8d2df;border-radius:9px;padding:7px;background:white;color:#1c3c61}
-button{font-size:14px;font-weight:650;padding:8px 12px;cursor:pointer}button.active,button.send{background:#154c83;color:white;border-color:#154c83}
-button:hover:not(:disabled){box-shadow:0 0 0 3px #98bfd5}button:disabled,input:disabled,select:disabled{opacity:.52;cursor:default}
-input{width:82px}input[type=color]{width:66px;padding:3px;cursor:pointer}select{max-width:145px}
-#devices,#effects{grid-column:1/-1}#devices .row{padding:10px 0}#devices h2{display:none}#devices .row:first-of-type{border-top:0}#devices .lead{display:flex}p{font-size:14px;color:#51657f} @media(max-width:800px){#grid{display:flex;flex-direction:column}section{width:100%;padding:0 14px}main{margin:16px auto}h1{margin-bottom:10px}}
-#voice{margin-bottom:16px;padding-bottom:16px}#voice-state{display:block;margin:6px 0 12px}#voice-error{color:#9e3327;min-height:0}#voice .tools{gap:10px}
+:root{color-scheme:light dark;--bg:#f4f6fa;--card:#fff;--line:#dce1ea;--ink:#182338;--muted:#54637b;--accent:#2456bc;--tint:#e6eeff;--ok:#11715c;--err:#ab2525;--ok-bg:#dcf4ea;--night:#463b78;--nightbg:#eeeafb}
+@media(prefers-color-scheme:dark){
+:root{--bg:#101317;--card:#1b2027;--line:#343c46;--ink:#eff3fa;--muted:#b3bece;--accent:#99beff;--tint:#253b5e;--ok:#83e5bd;--err:#ffa69b;--ok-bg:#1a3b33;--night:#d6c6ff;--nightbg:#342b52}}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.45 system-ui,sans-serif}
+main{width:min(920px,94%);margin:clamp(14px,4vw,36px) auto 48px}
+header,.row,.tools,.lead,.bar,button{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,.bar{justify-content:space-between}header{margin-bottom:18px}
+small{font-size:12px;letter-spacing:.18em;color:var(--accent);font-weight:750}
+h1{font-size:clamp(27px,4vw,38px);line-height:1.15;letter-spacing:-.04em;margin:3px 0}
+#net{padding:7px 12px;border-radius:20px;background:var(--nightbg);color:var(--night);font-size:13px;font-weight:650}
+#net.ok{background:var(--ok-bg);color:var(--ok)}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px 20px;min-width:0}
+section+section,details{margin-top:14px}
+h2{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.02em;margin:0}
+svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--accent)}
+p,#note,output{font-size:14px;color:var(--muted);overflow-wrap:anywhere;margin:0}
+p:empty,output:empty{display:none}p:not(:empty){margin-top:10px}
+button,input,select,textarea{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:8px 11px;background:var(--card);color:var(--ink)}
+button{font-size:14px;cursor:pointer;font-weight:650;justify-content:center;line-height:1.2}
+button.active,button.send{background:var(--accent);color:var(--card);border-color:transparent}
+button:hover:not(:disabled),:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:disabled{opacity:.48;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
+#voice .tools{margin-top:14px}#voice button{flex:1}
+#voice-state{display:block;color:var(--accent)}
+#voice-error{color:var(--err)}
+.row{padding:12px 0;border-top:1px solid var(--line)}
+.row:last-child{padding-bottom:0}
+.lead{flex:1;min-width:115px;display:block}b{display:block;font-size:15px;overflow-wrap:anywhere}
+input{width:86px}input[type=color]{width:68px;padding:3px;cursor:pointer}select{max-width:145px}
+#quick{margin-top:13px}
+#quick .row:first-child{border-top:0;padding-top:0}
+#quick button{min-width:112px}#quick button[hidden],#palette [hidden]{display:none}
+#sleep{color:var(--night);background:var(--nightbg);border-color:transparent}
+#shortcuts{margin-top:16px}#shortcuts button{flex:auto}
+#note:not(:empty){margin:12px 4px}
+summary{font-size:17px;font-weight:670;cursor:pointer;line-height:30px}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#grid section,#scenes{border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0 0;margin-top:12px}
+#grid section{margin:0}#devices,#effects{grid-column:1/-1}
+#grid h2{margin-bottom:10px;font-size:17px}
+#grid .row:first-of-type{border-top:0}
+#scenes{margin-bottom:16px}
+#scenes form{display:grid;grid-template-columns:repeat(auto-fit,minmax(137px,1fr));gap:12px;margin:12px 0}
+#scenes label{font-size:13px;font-weight:600;color:var(--muted)}
+#scenes input,#scenes select,textarea{width:100%;max-width:none;display:block;margin-top:4px;font-size:16px}
+#scenes .tools{margin-top:14px}
+#scenes #stop{color:var(--err)}
+#swatches button{height:44px;width:44px;border-radius:50%;border:5px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+#swatches button[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
+#palette{margin:12px 0 16px}
+#palette select{width:auto}
+#scenes .wide{grid-column:1/-1}textarea{font-family:monospace;min-height:125px}
+@media(max-width:760px){#grid{display:flex;flex-direction:column;gap:10px}section,details{padding:14px}header{margin-bottom:12px}
+#voice .tools{display:grid;grid-template-columns:1fr 1fr}#voice-listen{grid-column:1/-1}
+#voice-state{width:100%}#quick button{min-width:103px;padding-inline:9px}
+#scenes form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <main>
-<header><div><small>E.W.A. &nbsp; / &nbsp; 2.1</small><h1>SmartRoom</h1></div><span id="net">Łączenie…</span></header>
-<div id="note" role="status">Ostatnie stany zgłoszone przez MQTT</div>
+<header><div><small>E.W.A.</small><h1>SmartRoom</h1></div><span id="net">Łączenie…</span></header>
 <section id="voice">
-<h2>Rozmowa z Ewą</h2>
-<output id="voice-state" role="status">Sprawdzam nasłuch…</output>
+<div class="bar"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>Nasłuch</h2>
+<output id="voice-state" role="status">Sprawdzam mikrofon…</output></div>
 <div class="tools">
-<button id="voice-start" disabled>Włącz nasłuch</button>
-<button id="voice-listen" class="send" disabled>Słuchaj teraz</button>
+<button id="voice-start" class="send" disabled>Włącz nasłuch</button>
 <button id="voice-stop" disabled>Wyłącz nasłuch</button>
+<button id="voice-listen" disabled>Słuchaj teraz</button>
 </div>
-<p>Mów do mikrofonu Ewy. Po włączeniu nasłuchu powiedz „Ewa” albo wybierz „Słuchaj teraz”. Komputer nie musi być włączony.</p>
 <p id="voice-error" role="status"></p>
 </section>
+<section>
+<h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM9 20h6M11 23h2"/></svg>Oświetlenie</h2>
+<div id="quick"></div>
+<div id="shortcuts" class="tools">
+<button id="all-on" disabled>Włącz oba paski</button>
+<button id="all-off" disabled>Zgaś oba paski</button>
+<button id="sleep" disabled>Dobranoc · 30 min</button>
+</div>
+</section>
+<p id="note" role="status"></p>
+<details id="advanced">
+<summary>Zaawansowane</summary>
+<section id="scenes">
+<h2>Sceny LED</h2>
+<p id="scene-live" aria-live="polite">Czekam na sterownik…</p>
+<form id="scene-form">
+<label>Pasek<select id="zone"><option value="bed">Łóżko</option><option value="shelf">Półka</option><option value="both">Oba paski</option></select></label>
+<label>Efekt<select id="effect"></select></label>
+<label hidden>Współpraca<select id="layout"><option value="sync">Wspólny rytm</option><option value="mirror">Lustro</option><option value="combined">Jeden pasek</option><option value="independent">Niezależne</option></select></label>
+<label>Czas w sekundach<input type="number" min="1" max="86400" id="duration" placeholder="Domyślny"></label>
+<label>Jasność (%)<input type="number" id="level" min="0" max="100" placeholder="Domyślna"></label>
+<label>Tempo (%)<input type="number" id="speed" min="0" max="100" value="50"></label>
+<label>Intensywność (%)<input type="number" id="intensity" min="0" max="100" value="70"></label>
+<label>Kierunek<select id="direction"><option value="forward">Standardowy</option><option value="reverse">Odwrotny</option><option value="center_out">Od środka</option></select></label>
+<label>Kolor<input type="color" id="color1" value="#ff9840"></label>
+<label>Drugi kolor<input type="color" id="color2" value="#5a40ff"></label>
+<label>Przejście (s)<input type="number" id="transition" min="0" max="600" placeholder="0"></label>
+<label>Po zakończeniu<select id="finish"><option value="">Domyślnie</option><option value="off">Zgaś</option><option value="hold">Zatrzymaj</option><option value="restore">Przywróć</option><option value="loop">Powtarzaj</option><option value="fade_out">Wygaszaj</option></select></label>
+<label class="wide" hidden>Punkty sekwencji [sekunda, kolor HEX, jasność %]
+<textarea id="frames" spellcheck="false">[[0,"FF5500",20],
+ [6,"FFAD33",95],
+ [14,"FF8800",50],
+ [20,"FF5500",20]]</textarea></label>
+</form>
+<div id="palette" hidden>
+<div class="bar"><b>Kolekcja kolorów</b>
+<select aria-label="Pole koloru" id="slot"><option value="color1">Pierwszy kolor</option><option value="color2">Drugi kolor</option></select></div>
+<div class="tools" id="swatches"></div>
+<div class="tools"><button id="save-color">Zapisz kolor</button><button id="remove-color">Usuń z ulubionych</button></div>
+<p id="color-status" role="status"></p>
+</div>
+<p id="scene-hint"></p>
+<div class="tools">
+<button id="apply" class="send" disabled>Uruchom</button>
+<button id="rgbtest" disabled>Test RGB · oba paski</button>
+<button id="stop" disabled>Zgaś wybrane</button>
+</div>
+<p id="scene-note" role="status"></p>
+</section>
 <div id="grid"></div>
-<p>Jasność ma zakres 0–255. Okres 0 s oznacza światło ciągłe. Włączenie efektu dodaje go do cyklu na półce. Jeden efekt musi pozostać aktywny.</p>
+<p>Jasność ma zakres 0–255. Ustawienie koloru wybiera światło stałe. Okres powyżej 0 s włącza oddychanie. Włączenie efektu dodaje go do cyklu na półce. Jeden efekt musi pozostać aktywny.</p>
+</details>
 </main>
 <script>
 "use strict";
@@ -50,26 +140,129 @@ function create(tag, parent, text = "") {
     return el;
 }
 function group(key, e) {
-    if (e.type === "button") return "Lampka na biurku";
+    if (key==="lamp_angle" || key==="lamp_controller") return "Serwo lampki";
     if (e.keep_one) return "Efekty półki";
     if (e.light_target === "bed") return "Przy łóżku";
     if (e.light_target === "shelf") return "Na półce";
     return "Urządzenia";
 }
+const field=id=>document.getElementById(id);
+const sceneButtons=["sleep","apply","stop","all-on","all-off","rgbtest"].map(field);
+const effect=field("effect"), zone=field("zone");
+const presets = {"Biel":"#ffffff","Ciepła biel":"#ffdcac","Bursztyn":"#ff9800","Pomarańczowy":"#ff5500",
+    "Czerwony":"#ff0000","Różowy":"#ff4985","Fioletowy":"#8c48ff","Niebieski":"#0000ff",
+    "Błękitny":"#00bfff","Turkus":"#00ffcc","Zielony":"#00ff00","Żółty":"#ffff00"};
+const favoritesKey="ewa.colors.v1";
+let favorites=[];
+try{
+    const saved=JSON.parse(localStorage.getItem(favoritesKey));
+    if(Array.isArray(saved)) favorites=saved.filter(c=>typeof c==="string" && /^#[0-9a-f]{6}$/.test(c)).slice(0,12);
+}catch{}
+const selectedColor=()=>field(field("slot").value);
+function markColor(){
+    const value=selectedColor().value;
+    for(const button of field("swatches").children) button.setAttribute("aria-pressed",button.dataset.rgb===value);
+    field("remove-color").hidden=!favorites.includes(value);
+    field("save-color").disabled=favorites.includes(value)||Object.values(presets).includes(value);
+    field("color-status").textContent=value.toUpperCase()+" · Ulubione w tej przeglądarce ("+favorites.length+"/12)";
+}
+function palette(){
+    const box=field("swatches");
+    box.replaceChildren();
+    for(const [name,rgb] of [...Object.entries(presets),...favorites.map(c=>["Ulubiony",c])]){
+        const b=create("button",box);
+        b.title=name+" "+rgb.toUpperCase();
+        b.setAttribute("aria-label",b.title);
+        b.style.backgroundColor=b.dataset.rgb=rgb;
+        b.onclick=()=>{selectedColor().value=rgb;markColor();};
+    }
+    markColor();
+}
+function changeFavorites(list){
+    if(list.length>12){field("color-status").textContent="Usuń jeden z ulubionych kolorów, aby dodać nowy.";return;}
+    try {localStorage.setItem(favoritesKey,JSON.stringify(list));}
+    catch {field("color-status").textContent="Przeglądarka zablokowała zapis kolorów.";return;}
+    favorites=list;palette();
+}
+field("save-color").onclick=()=>changeFavorites([...favorites,selectedColor().value]);
+field("remove-color").onclick=()=>changeFavorites(favorites.filter(c=>c!==selectedColor().value));
+field("slot").onchange=markColor;
+for(const id of ["color1","color2"]) field(id).oninput=()=>{field("slot").value=id;markColor();};
+palette();
+function sceneFields(reset=false){
+    const fx=effect.value;
+    const dark=["sleep","sunset","soft_off"].includes(fx);
+    const sun=["sunrise","sunset","sleep"].includes(fx);
+    const timed=sun || ["countdown","pomodoro","soft_off","soft_on"].includes(fx);
+    const colors=["solid","gradient","meteor","sparkle","scanner","wave","breath","progress","notification","soft_on","countdown"];
+    const show=(key,yes)=>{field(key).parentElement.hidden=!yes;field(key).disabled=!yes;};
+    show("duration",fx!=="sequence");show("frames",fx==="sequence");
+    show("transition",!dark);show("finish",!dark);
+    show("layout",zone.value==="both");
+    show("level",!dark);
+    show("speed",!timed && !["sequence","solid","night_light","focus","reading","moonlight","gradient","progress"].includes(fx));
+    show("intensity",["stars","sparkle","fire","fireplace","candle","embers","progress"].includes(fx));
+    show("direction",sun || ["gradient","wave","comet","meteor","scanner","rainbow","countdown","progress"].includes(fx));
+    show("color1",colors.includes(fx));
+    show("color2",["gradient","wave"].includes(fx));
+    field("palette").hidden=field("color1").disabled;
+    field("slot").hidden=field("color2").disabled;
+    if(reset){
+        field("slot").value="color1";markColor();
+        field("level").value="";field("transition").value="";field("finish").value="";
+        field("duration").value=sun?1800:fx==="countdown"?60:fx==="pomodoro"?1500:["success","notification","error"].includes(fx)?4:fx.startsWith("soft_")?3:"";
+        field("direction").value="forward";
+    }
+    field("scene-hint").textContent=fx==="sequence"?"Od 2 do 16 punktów. Zacznij od 0 s. Ostatni punkt określa czas trwania.":dark?"Wygasza tylko świecące paski. Wpisz 30 s, aby szybko sprawdzić efekt.":
+        fx==="sunrise"?"Po rozjaśnieniu światło pozostanie włączone. Domyślna jasność końcowa to 100%.":
+        "Puste pola oznaczają ustawienia domyślne. Czas określa długość sceny.";
+}
+effect.onchange=()=>sceneFields(true);
+zone.onchange=()=>sceneFields();
+function playScene(){
+    if(!field("scene-form").reportValidity()) return;
+    const value={target:zone.value,effect:effect.value};
+    for(const [id,key] of Object.entries({layout:"sync_mode",duration:"duration_s",level:"brightness",speed:"speed",
+          intensity:"intensity",direction:"direction",color1:"color",color2:"color_secondary",transition:"transition_s",finish:"on_finish"})){
+        const el=field(id);
+        if(!el.parentElement.hidden && el.value!=="") value[key]=el.type==="number"?Number(el.value):el.value;
+    }
+    if(value.effect==="sequence"){
+        try {value.keyframes=JSON.parse(field("frames").value);}
+        catch {field("scene-note").textContent="Sprawdź składnię JSON punktów sekwencji.";return;}
+    }
+    send("_scene",value);
+}
+field("scene-form").onsubmit=e=>{e.preventDefault();playScene();};
+field("apply").onclick=playScene;
+field("sleep").onclick=()=>send("_scene",{target:"both",effect:"sleep",duration_s:1800,sync_mode:"sync"});
+field("stop").onclick=()=>send("_scene",{target:zone.value,effect:"off",sync_mode:"sync"});
+const rgbFrames=[[0,"FF0000",100],[3,"FF0000",100],[4,"00FF00",100],[7,"00FF00",100],
+    [8,"0000FF",100],[11,"0000FF",100],[12,"FFFFFF",100],[15,"FFFFFF",100]];
+field("rgbtest").onclick=()=>send("_scene",{target:"both",effect:"sequence",brightness:20,
+    sync_mode:"sync",keyframes:rgbFrames,on_finish:"restore"});
+field("all-on").onclick=()=>send("_both","1");
+field("all-off").onclick=()=>send("_both","0");
 function build(entries) {
-    rows.clear(); sections.clear(); grid.replaceChildren();
+    effect.replaceChildren();
+    for(const [k,v] of Object.entries(entries.bed_current.values))
+        if(!["alarm","off","unknown"].includes(k)) create("option",effect,v).value=k;
+    effect.value="fire";sceneFields(true);
+    rows.clear(); sections.clear(); grid.replaceChildren(); field("quick").replaceChildren();
     for (const [k,e] of Object.entries(entries)) {
         const name = group(k,e);
-        if (!sections.has(name)) {
+        const primary=["bed_power","shelf_power","desk_lamp_button"].includes(k);
+        if (!primary && !sections.has(name)) {
             const section = create("section",grid);
             create("h2", section, name);
             if (e.keep_one) section.id = "effects";
+            if(name==="Serwo lampki") create("p",section,"Kąt naciśnięcia od 41° do 120°. Pozycja powrotu to 40°. Zapis nie porusza ramieniem. Do próby użyj przycisku lampki.");
             if (name === "Urządzenia") section.id = "devices";
             sections.set(name, section);
         }
-        const el = create("div",sections.get(name)); el.className = "row";
+        const el = create("div",primary?field("quick"):sections.get(name)); el.className = "row";
         const lead = create("div",el); lead.className = "lead";
-        create("b",lead,e.name);
+        create("b",lead,({bed_power:"Łóżko",shelf_power:"Półka",desk_lamp_button:"Lampka biurkowa"})[k]||e.name);
         const state = create("output",lead,"—"), tools = create("div",el); tools.className = "tools";
         const row = {el, state, tools, buttons:[], dirty:false}; rows.set(k,row);
         if (!e.set) continue;
@@ -101,23 +294,39 @@ function build(entries) {
             btn.onclick = () => {if (input.reportValidity()) send(k,input.value);};
         }
     }
-    for (const label of ["Urządzenia","Lampka na biurku","Przy łóżku","Na półce","Efekty półki"])
+    for (const label of ["Przy łóżku","Na półce","Serwo lampki","Efekty półki","Urządzenia"])
         if (sections.has(label)) grid.append(sections.get(label));
 }
 function update({entries, states, connected, cooldowns = {}}) {
     const next = JSON.stringify(entries);
     if (schema !== next) {build(entries); schema = next;}
+    const online=connected && states.controller==="online";
+    sceneButtons.forEach(b=>b.disabled=busy||!online);
+    field("scene-live").textContent=online?["bed","shelf"].map(k=>{
+        const label=k==="bed"?"Łóżko":"Półka";
+        const left=Number(states[k+"_remaining"]);
+        const name=entries[k+"_current"].values[states[k+"_current"]]||"—";
+        return label+" · "+name+(left>0?" ("+Math.floor(left/60)+" min "+left%60+" s)":"");
+    }).join("   /   "):"Sterownik LED niedostępny";
     net.textContent = connected ? "MQTT połączone" : "Brak MQTT";
     net.className = connected ? "ok" : "";
     for (const [k,e] of Object.entries(entries)) {
-        const r = rows.get(k), v = states[k], allowed = connected && (!e.online || states[e.online] === "online");
+        const r = rows.get(k), v = states[k], allowed = connected && (k!=="desk_lamp_button" || states.lamp_controller!=="offline") && (!e.online || states[e.online] === "online");
         let text = v ?? "Brak stanu";
         if (e.type === "button") {
-            text = (v === "1" ? "Ramię naciska przycisk" : v === "0" ? "Ramię w spoczynku" : "Brak stanu ramienia") + " · stan światła nieznany";
+            text = v === "1" ? "Ramię naciska przycisk" : v === "0" ? "Ramię w spoczynku" : "Brak stanu ramienia";
         } else if (e.type === "switch") {
             const index = Object.values(e.payloads || ["0","1"]).indexOf(v);
             if (index >= 0) text = ["Wyłączone","Włączone"][index];
-            r.buttons.forEach((b,i)=>{b.className = i === index ? "active" : ""; b.setAttribute("aria-pressed", i === index);});
+            r.buttons.forEach((b,i)=>{
+                if(k==="bed_power" || k==="shelf_power"){
+                    b.hidden = i===index;
+                    b.className = i===1?"send":"";
+                }else{
+                    b.className = i === index ? "active" : "";
+                    b.setAttribute("aria-pressed", i === index);
+                }
+            });
         } else if (v !== undefined) {
             let value = v;
             if (e.type === "level") text = Math.round(v*100/255)+"% · "+v+"/255";
@@ -126,7 +335,14 @@ function update({entries, states, connected, cooldowns = {}}) {
             if (e.unit) text += " "+e.unit;
             if (r.input && !r.dirty && document.activeElement !== r.input) r.input.value = value;
         }
-        r.state.textContent = allowed ? text : "Brak łączności";
+        if(["bed_power","shelf_power"].includes(k) && v==="1"){
+            const t=e.light_target, fx=states[t+"_current"], left=Number(states[t+"_remaining"]);
+            const label=entries[t+"_current"].values[fx];
+            if(label && fx!=="off") text=label;
+            if(left) text+=" · "+(left<60?left+" s":Math.ceil(left/60)+" min");
+        }
+        if(k==="lamp_angle" && !allowed) text="Wymagana aktualizacja lub połączenie z lampką";
+        r.state.textContent = allowed || k==="lamp_angle" ? text : "Brak łączności";
         for (const field of r.tools.children) field.disabled = !allowed || busy || (e.type === "button" && (v === "1" || cooldowns[k]));
     }
 }
@@ -136,20 +352,24 @@ async function refresh() {
         if (!res.ok) throw Error();
         update(await res.json());
     } catch {
+        sceneButtons.forEach(b=>b.disabled=true);
         net.textContent = "Brak połączenia z panelem"; net.className = "";
-        for (const el of grid.querySelectorAll("button,input,select")) el.disabled = true;
+        for (const el of document.querySelectorAll("#quick button,#grid button,#grid input,#grid select")) el.disabled = true;
     }
 }
 async function send(key,value) {
     if (busy) return;
     busy = true;
-    for (const el of grid.querySelectorAll("button,input,select")) el.disabled = true;
+    sceneButtons.forEach(b=>b.disabled=true);
+    for (const el of document.querySelectorAll("#quick button,#grid button,#grid input,#grid select")) el.disabled = true;
     try {
         const response = await fetch("/ewa/set", {method:"POST", headers:{"Content-Type":"application/json","X-EWA":"panel"},
-            body:JSON.stringify({key,value})});
+            body:JSON.stringify({key,value:key==="_scene"?JSON.stringify(value):value})});
         const data = await response.json();
         note.textContent = data.accepted ? "Polecenie przekazane do MQTT. Sprawdź zgłoszony stan urządzenia." : data.error;
-        if (data.accepted) rows.get(key).dirty = false;
+        if (key==="_scene") field("scene-note").textContent=note.textContent;
+        else if (data.accepted && rows.has(key)) rows.get(key).dirty = false;
+        if(key!=="_scene" && field("advanced").open) field("scene-note").textContent=note.textContent;
     } catch {note.textContent = "Nie udało się potwierdzić wysyłki. Sprawdź połączenie.";}
     finally {busy = false; setTimeout(refresh,350);}
 }
@@ -160,6 +380,8 @@ const voiceLabels = {off:"Nasłuch wyłączony", starting:"Uruchamiam Ewę i mik
 function updateVoice(data) {
     voiceState.textContent = voiceLabels[data.state] || "Nasłuch niedostępny";
     voiceError.textContent = data.error || "";
+    voiceButtons[0].className=data.running?"":"send";
+    voiceButtons[1].className=data.can_listen?"send":"";
     voiceButtons[0].disabled = voiceBusy || data.running !== false;
     voiceButtons[1].disabled = voiceBusy || !data.can_listen;
     voiceButtons[2].disabled = voiceBusy || !data.running || data.state === "stopping";

@@ -75,7 +75,7 @@ class RoutingTests(unittest.TestCase):
     def test_invalid_values_read_only_targets_and_future_actions_do_not_publish(self):
         for text in ("ustaw kolor przy łóżku na abcxyz", "ustaw okres oddychania na jedenaście sekund",
                      "ustaw aktualny efekt na tęczę", "włącz efekt tęczy na półce jutro",
-                     "nie włącz efektu tęczy na półce", "ustaw kolor na półce na czerwony"):
+                     "nie włącz efektu tęczy na półce", "ustaw kolor na półce na czerwony za godzinę"):
             with self.subTest(text=text):
                 self.assertIn(self.brain.handle(text)["type"], ("clarify", "answer"))
         self.assertFalse(self.client.published)

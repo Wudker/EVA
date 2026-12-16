@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 from .calendar_draft import (DAY, DAY_END, DURATION, END_PREFIX, FIELD_QUESTIONS, MissingField,
                              clock_pattern, day_value, event_parts, inferred_command, key,
                              resolve_fields, wants_event)
-from .google_token import TOKEN_PATH, save_token
+from .google_token import TOKEN_PATH
+from .calendar_auth import CalendarError, access
 from .light_commands import request_text
 from .stt_words import calendar_words
 
@@ -72,10 +73,6 @@ def uncertain_calendar_day(text):
     return None
 
 
-class CalendarError(Exception):
-    pass
-
-
 def fetch_page(token, begin, end, page=None):
     query = {"timeMin": begin.isoformat(), "timeMax": end.isoformat(), "timeZone": ZONE.key,
              "singleEvents": "true", "orderBy": "startTime", "maxResults": 6,
@@ -92,41 +89,14 @@ def fetch_page(token, begin, end, page=None):
 
 
 def authorized_call(path, operation):
-    if not path.is_file():
-        raise CalendarError("Połącz Kalendarz Google, kopiując token z PC na Pi 5 zgodnie z instrukcją etapu.")
-    try:
-        from google.auth.exceptions import GoogleAuthError, RefreshError
-        from google.auth.transport.requests import Request
-        from google.oauth2.credentials import Credentials
-    except ImportError:
-        raise CalendarError("Do kalendarza zainstaluj na Pi 5 pakiety python3-google-auth i python3-requests.") from None
-    creds = Credentials.from_authorized_user_file(str(path))
-
-    def refresh():
-        transport = Request()
-        try:
-            creds.refresh(lambda *a, **kw: transport(*a, **{**kw, "timeout": 6}))
-        except RefreshError as exc:
-            if "invalid_grant" in str(exc):
-                raise CalendarError("Zgoda Google wygasła. Zaloguj się ponownie na PC i skopiuj nowy token na Pi 5.") from None
-            raise CalendarError("Google nie odnowił dostępu do kalendarza. Sprawdź zgodę i połączenie Pi 5.") from None
-        except GoogleAuthError:
-            raise CalendarError("Nie udało się połączyć z Google w celu odnowienia dostępu.") from None
-        finally:
-            transport.session.close()
-        save_token(path, creds.to_json())
-
-    refreshed = False
-    if not creds.valid:
-        refresh()
-        refreshed = True
+    token, refreshed = access(path)
     while True:
         try:
-            return operation(creds.token)
+            return operation(token)
         except urllib.error.HTTPError as exc:
             with exc:
                 if exc.code == 401 and not refreshed:
-                    refresh()
+                    token, _ = access(path, rejected=token)
                     refreshed = True
                     continue
                 if exc.code in (401, 403):
